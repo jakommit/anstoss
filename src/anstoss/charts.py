@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import altair as alt
+import numpy as np
 import pandas as pd
 
-from .plotting import LOSS, TEXT
+from .plotting import LOSS, TEXT, WIN
 from .theme import Theme
 
 
@@ -146,3 +147,101 @@ def points_chart(ppg: pd.DataFrame, line_colors: tuple[str, str], theme: Theme):
     tooltip = [alt.Tooltip("Season:N", title="Saison"),
                *(alt.Tooltip(f"{name}:Q", title=name, format=".2f") for name in colors)]
     return alt.layer(*layers, _hover(base, colors, y_options, tooltip, theme))
+
+
+def market_chart(seasons: pd.DataFrame, all_seasons: list[str], theme: Theme):
+    """Points above (green) or below (red) the expectation of the betting odds, per season."""
+    df = seasons.set_index("Season").reindex(all_seasons).rename_axis("Season").reset_index()
+    bars = alt.Chart(df).mark_bar(cornerRadiusEnd=4, stroke=theme.background, strokeWidth=2).encode(
+        x=alt.X("Season:N", title=None, sort=None, axis=season_axis(all_seasons)),
+        y=alt.Y("Diff:Q", title=None, axis=alt.Axis(labelExpr="datum.value == 0 ? '0' : format(datum.value, '+d')", tickCount=5)),
+        color=alt.condition("datum.Diff >= 0", alt.value(WIN), alt.value(LOSS)),
+        tooltip=[alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Points:Q", title="Punkte geholt"),
+                 alt.Tooltip("Expected:Q", title="Punkte erwartet", format=".1f"),
+                 alt.Tooltip("Diff:Q", title="Unterschied", format="+.1f")],
+    )
+    zero = alt.Chart(pd.DataFrame({"Diff": [0]})).mark_rule(color=theme.text_faint).encode(y="Diff:Q")
+    return alt.layer(bars, zero)
+
+
+def spread(values: list[float], gap: float) -> list[float]:
+    """Move positions apart until neighbours have at least `gap` between them; the order is kept."""
+    order = sorted(range(len(values)), key=values.__getitem__)
+    placed = [values[i] for i in order]
+    for _ in range(100):
+        for low in range(len(placed) - 1):
+            overlap = gap - (placed[low + 1] - placed[low])
+            if overlap > 1e-9:
+                placed[low] -= overlap / 2
+                placed[low + 1] += overlap / 2
+    result = [0.0] * len(values)
+    for i, position in zip(order, placed):
+        result[i] = position
+    return result
+
+
+def twins_chart(own: tuple[str, str, np.ndarray], twins: list[tuple[str, str, np.ndarray]], color: str, theme: Theme,
+                height: int):
+    """Cumulative points after every match: the club's season on top of its most similar seasons.
+
+    Every course is (crest URL, name, points). The grey courses carry their crest and final points at the end.
+    """
+    matches = max(len(course) for _, _, course in [own, *twins])
+    top = max(course[-1] for _, _, course in [own, *twins]) * 1.08
+    y = {"title": None, "scale": alt.Scale(domain=[0, top], nice=False), "axis": alt.Axis(tickCount=5, format="d")}
+
+    def course_data(entries):
+        return pd.DataFrame([{"Match": n, "Points": int(points), "Name": name}
+                             for _, name, course in entries for n, points in enumerate([0, *course])])
+
+    x = alt.X("Match:Q", title=None, scale=alt.Scale(domain=[0, matches], nice=False),
+              axis=alt.Axis(grid=False, values=[1, *range(5, matches + 1, 5)], format="d"))
+    tooltip = [alt.Tooltip("Name:N", title="Saison"), alt.Tooltip("Match:Q", title="Spiele"),
+               alt.Tooltip("Points:Q", title="Punkte")]
+    layers = []
+    for entries, stroke, width in ((twins, theme.text_faint, 2), ([own], color, 4)):
+        base = alt.Chart(course_data(entries)).encode(
+            x=x, y=alt.Y("Points:Q", **y), detail="Name:N", tooltip=tooltip)
+        # The wide invisible line makes the thin one easy to hit with the pointer
+        layers += [base.mark_line(color=stroke, strokeWidth=width, strokeCap="round", strokeJoin="round"),
+                   base.mark_line(strokeWidth=16, opacity=0)]
+    ends = pd.DataFrame({"Crest": [crest for crest, _, _ in twins], "Final": [f"{course[-1]}" for _, _, course in twins],
+                         "Match": matches, "Points": spread([float(course[-1]) for _, _, course in twins], 28 / height * top)})
+    end = alt.Chart(ends).encode(x=x, y=alt.Y("Points:Q", **y))
+    latest = alt.Chart(pd.DataFrame({"Match": [len(own[2])], "Points": [int(own[2][-1])]})).encode(x=x, y=alt.Y("Points:Q", **y))
+    layers += [
+        end.mark_image(width=24, height=24, xOffset=22, clip=False).encode(url="Crest:N"),
+        end.mark_text(align="left", dx=40, fontSize=17, font="Barlow Condensed", fontWeight=600, color=theme.text,
+                      clip=False).encode(text="Final:N"),
+        latest.mark_point(size=150, filled=True, color=color, stroke=theme.background, strokeWidth=3, opacity=1),
+    ]
+    return alt.layer(*layers)
+
+
+def custom_chart(groups: pd.DataFrame, horizontal: bool, color: str, unit: str, theme: Theme):
+    """The club's value per group as bars, the league average as a line across each bar.
+
+    `groups` needs the columns Group, Value, League, Matches and Few (too few matches, shown faded).
+    """
+    order = list(groups["Group"])
+    number_format = ".1f" if unit else ".2f"
+    label = f"format(datum.value, '~g') + '{unit}'"
+    value_axis = alt.Axis(labelExpr=label, tickCount=5)
+    tooltip = [alt.Tooltip("Group:N", title="Gruppe"), alt.Tooltip("Value:Q", title="Verein", format=number_format),
+               alt.Tooltip("League:Q", title="Liga-Schnitt", format=number_format), alt.Tooltip("Matches:Q", title="Spiele")]
+    base = alt.Chart(groups).encode(tooltip=tooltip)
+    opacity = alt.condition("datum.Few", alt.value(0.35), alt.value(1))
+    # The outline in the page colour keeps the tick visible on bars of any colour
+    tick = {"color": theme.text, "thickness": 5, "cornerRadius": 2, "stroke": theme.background, "strokeWidth": 1.5, "opacity": 1}
+    if horizontal:
+        y = alt.Y("Group:N", title=None, sort=order, axis=alt.Axis(grid=False, labelLimit=170),
+                  scale=alt.Scale(paddingInner=0.35))
+        bars = base.mark_bar(color=color, cornerRadiusEnd=4).encode(
+            y=y, x=alt.X("Value:Q", title=None, axis=value_axis), opacity=opacity)
+        return alt.layer(bars, base.mark_tick(size=24, **tick).encode(y=y, x="League:Q"))
+    is_season = "/" in order[0]
+    axis = season_axis(order) if is_season else alt.Axis(labelAngle=0, grid=False)
+    x = alt.X("Group:N", title=None, sort=order, axis=axis, scale=alt.Scale(paddingInner=0.3))
+    bars = base.mark_bar(color=color, cornerRadiusEnd=4).encode(
+        x=x, y=alt.Y("Value:Q", title=None, axis=value_axis), opacity=opacity)
+    return alt.layer(bars, base.mark_tick(width=alt.RelativeBandSize(0.9), **tick).encode(x=x, y="League:Q"))

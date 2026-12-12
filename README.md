@@ -70,7 +70,7 @@ Run `/Applications/Python 3.13/Install Certificates.command` once.
 ## Structure
 
 ```
-app.py             Streamlit dashboard: club view (overview, home/away, forecast) and league view
+app.py             Streamlit dashboard: club view (overview, home/away, DNA, forecast, builder) and league view
 static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures),
                    Iosevka Charon Mono (numbers in tables), all SIL OFL
 data/raw/          original CSVs (never edit by hand)
@@ -79,10 +79,12 @@ notebooks/
   01_exploration.ipynb     home advantage, club seasons, opponents, finishing
   02_baseline_model.ipynb  Elo + rolling form → predict H/D/A, compare with bookmakers
 src/anstoss/
+  builder.py       user-defined statistics: one metric, any filters, one grouping
   charts.py        dashboard charts
   clubs.py         name, crest and chart colours per club (reads reference/clubs.csv)
   config.py        club, league, time range
   data.py          downloading and loading the data
+  dna.py           what sets a club apart: traits, betting market, surprises, similar seasons
   features.py      team view, league tables, rolling form, Elo rating (for all teams)
   labels.py        German display labels for tables and team names
   leagues.py       supported leagues: logos, relegation places, tie-breakers, points deductions
@@ -104,6 +106,9 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - **Features only from past matches** (rolling form with `shift(1)`, Elo rating *before* the match) to avoid data leakage.
 - Promoted teams start at an Elo of 1450 instead of 1500.
 - Seasons in which the club did not play in the chosen league are missing from the club charts.
+- **Expected points** come from the Bet365 odds before the match, scaled so that the three outcomes add up to 100 %.
+- **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
+  or parameter breaks links that were saved before.
 - **Language:** code, comments and documentation are in English. User-facing text (chart labels, printed output,
   table headers) is currently German. Table headers are mapped from English column names in `labels.py`.
 

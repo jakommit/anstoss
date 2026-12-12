@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import pytest
 
-from anstoss import clubs, data, features, labels, leagues, model, theme
+from anstoss import builder, charts, clubs, data, dna, features, labels, leagues, model, theme
 
 
 @pytest.fixture
@@ -157,3 +157,75 @@ def test_club_colours_stand_out_in_dark_mode():
         assert primary != secondary
         for color in (primary, secondary):
             assert theme.contrast(color, theme.DARK.background) >= theme.MIN_CONTRAST
+
+
+@pytest.fixture
+def rich_view(matches):
+    """Team view with half-time scores and odds; the odds are fair, i.e. without a margin."""
+    return features.to_team_view(matches.assign(
+        HTHG=[0, 1, 0, 0, 2, 0, 0], HTAG=[1, 0, 0, 1, 0, 0, 1],
+        B365H=[5, 1.25, 2, 2.5, 1.25, 4, 10], B365D=[5, 10, 4, 5, 10, 4, 5], B365A=[1 / 0.6, 10, 4, 2.5, 10, 2, 1 / 0.7]))
+
+
+def test_expected_points_come_from_the_odds(rich_view):
+    first = rich_view[(rich_view["MatchId"] == 0) & (rich_view["Team"] == "Mainz")].iloc[0]
+    assert first["WinProb"] == pytest.approx(0.2) and first["ExpectedPoints"] == pytest.approx(0.8)
+    season = dna.market_seasons(rich_view[rich_view["Team"] == "Mainz"]).iloc[0]
+    assert season["Points"] == 7 and season["Diff"] == pytest.approx(season["Points"] - season["Expected"])
+
+
+def test_statistics_do_not_need_odds_or_half_time_scores(matches):
+    view = features.to_team_view(matches)
+    assert dna.market_seasons(view).empty
+    assert all(group.empty for group in dna.surprises(view))
+    assert builder.evaluate(builder.select(view, builder.Query(half_time="Rückstand")), "Mainz", builder.Query()).empty
+
+
+def test_surprises_are_the_least_likely_results(rich_view):
+    wins, losses = dna.surprises(rich_view[rich_view["Team"] == "Mainz"], count=1)
+    assert wins.iloc[0]["Opponent"] == "Dortmund" and wins.iloc[0]["Prob"] == pytest.approx(0.25)
+    assert losses.iloc[0]["Prob"] == pytest.approx(0.7)
+
+
+def test_builder_combines_filters(rich_view):
+    query = builder.Query(half_time="Rückstand", venue="Heim")
+    result = builder.evaluate(builder.select(rich_view, query), "Mainz", query)
+    # At home behind at half-time: draw against Bayern, win against Dortmund, defeat against Bayern
+    assert result["Matches"].tolist() == [3]
+    assert result["Value"].iloc[0] == pytest.approx(4 / 3)
+
+
+@pytest.mark.parametrize("grouping", builder.GROUPINGS)
+def test_builder_groupings_cover_every_match(rich_view, grouping):
+    query = builder.Query("Siegquote", grouping)
+    selected = builder.select(rich_view, query)
+    assert builder.evaluate(selected, "Mainz", query)["Matches"].sum() <= 5
+    if grouping not in ("Rolle",):  # equal odds have no favourite
+        assert builder.evaluate(selected, "Mainz", query)["Matches"].sum() == 5
+
+
+def _season(start, results):
+    """Double round robin of four teams; A wins the first `results` of its matches and loses the rest."""
+    pairs = [(home, away) for home in "ABCD" for away in "ABCD" if home != away]
+    rows, seen = [], 0
+    for day, (home, away) in enumerate(pairs):
+        goals = (1, 1)
+        if "A" in (home, away):
+            goals = (1, 0) if (home == "A") == (seen < results) else (0, 1)
+            seen += 1
+        rows.append((pd.Timestamp(start, 8, 1) + pd.Timedelta(days=day), home, away, *goals))
+    return pd.DataFrame(rows, columns=["Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"]).assign(
+        SeasonStart=start, Season=data.season_label(start))
+
+
+def test_season_twin_is_the_most_similar_completed_season():
+    matches = pd.concat([_season(2020, 6), _season(2021, 3), _season(2022, 3)], ignore_index=True)
+    view = features.to_team_view(matches.assign(MatchId=matches.index))
+    result = dna.season_twins(view, "A", count=1)
+    assert result.season == "2022/23" and result.course[-1] == 9
+    assert result.twins[0][:2] == ("A", "2021/22")
+
+
+def test_spread_keeps_order_and_gap():
+    placed = charts.spread([52, 41, 52.5], 4)
+    assert placed[1] == 41 and placed[2] - placed[0] == pytest.approx(4)

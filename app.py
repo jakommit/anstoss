@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 import streamlit as st
 
-from anstoss import charts, clubs, config, data, features, model, picker
+from anstoss import builder, charts, clubs, config, data, dna, features, model, picker
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
 from anstoss.plotting import DRAW, LOSS, RESULT_COLORS, WIN, WIN_LIGHT
@@ -65,6 +65,13 @@ PAGE_STYLE = """<style>
 [data-testid="stButtonGroup"] { display: flex; flex-direction: column; gap: 6px; }
 [data-testid="stButtonGroup"] > * { margin-top: 0; margin-bottom: 0; }
 
+/* Select boxes look like the other controls */
+[data-testid="stSelectbox"] [data-baseweb="select"] > div, [data-testid="stSelectbox"] [role="group"] {
+  min-height: 44px; border: none; border-radius: 12px; background: var(--control); cursor: pointer;
+}
+[data-testid="stSelectbox"] :is([role="group"], [data-baseweb="select"]) * { font-size: 1rem; cursor: pointer; }
+[data-testid="stSelectbox"] input { padding-left: 14px; }
+
 /* Switch: the selected option is a raised pill inside the filled track */
 [data-testid="stButtonGroup"] [role="radiogroup"] { padding: 4px; gap: 4px; flex-wrap: nowrap; }
 [data-testid="stButtonGroup"] [role="radio"] {
@@ -77,6 +84,15 @@ PAGE_STYLE = """<style>
 }
 [data-testid="stButtonGroup"] [role="radio"]:focus-visible,
 [data-testid="stButton"] button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Examples are separate buttons that wrap, not a switch */
+.st-key-example [data-testid="stButtonGroup"] [role="radiogroup"] {
+  height: auto; padding: 0; gap: 8px; flex-wrap: wrap; background: transparent;
+}
+.st-key-example [data-testid="stButtonGroup"] [role="radio"] {
+  flex: none; max-width: none; padding: 0 14px; background: var(--control); color: var(--text);
+}
+.st-key-example [data-testid="stButtonGroup"] [role="radio"]:hover { background: var(--control-hover); }
 
 [role="dialog"] h2 { font-family: Poppins, sans-serif; font-weight: 600; }
 
@@ -111,7 +127,36 @@ img[src$="#invert"] { filter: invert(1); }
 .data-table td.points { font-weight: 700; }
 .data-table .relegation td { border-top: 2px dotted #e8474c; }
 
+/* Fingerprint: one row per trait with all clubs on a line */
+.trait { display: grid; grid-template-columns: 240px 1fr 4.5rem 6rem; align-items: center; gap: 0 20px;
+  padding: 14px 0; border-top: 1px solid var(--grid); }
+.trait:first-child { border-top: none; }
+.trait .name { font-weight: 600; line-height: 1.25; }
+.trait .note, .trait .rank { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
+.trait .value { font: 600 1.9rem/1 Barlow Condensed, sans-serif; text-align: right; white-space: nowrap; }
+.trait .strip { position: relative; height: 28px; margin: 0 10px; }
+.trait .strip::before { content: ""; position: absolute; left: -10px; right: -10px; top: 13px; height: 2px;
+  border-radius: 2px; background: var(--grid); }
+.trait .strip i { position: absolute; top: 9px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+  background: var(--text-faint); opacity: .4; }
+.trait .strip i.club { top: 4px; width: 20px; height: 20px; margin-left: -10px; opacity: 1;
+  box-shadow: 0 0 0 3px var(--card); }
+
+/* Match cards */
+.match { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 10px; }
+.match .text { flex: 1; min-width: 0; }
+.match .name { font-weight: 600; line-height: 1.3; }
+.match .note { font-size: .85rem; line-height: 1.35; color: var(--text-secondary); }
+.match .value { font: 600 2.1rem/1 Barlow Condensed, sans-serif; text-align: right; white-space: nowrap; }
+
 @media (max-width: 640px) {
+  .stMain [data-testid="stButtonGroup"] [role="radiogroup"] { gap: 0; }
+  .stMain [data-testid="stButtonGroup"] [role="radio"] { padding: 0 6px; }
+  .stMain .st-key-example [data-testid="stButtonGroup"] [role="radiogroup"] { gap: 8px; }
+  .stMain .st-key-example [data-testid="stButtonGroup"] [role="radio"] { padding: 0 12px; }
+  .trait { grid-template-columns: 1fr auto; gap: 2px 12px; }
+  .trait .strip { grid-column: 1 / -1; grid-row: 2; margin: 4px 10px; }
+  .trait .rank { grid-column: 1 / -1; }
   .table-card { padding: 8px 10px; }
   .data-table .wide { display: none; }
   .data-table .team div { gap: 8px; }
@@ -122,6 +167,17 @@ img[src$="#invert"] { filter: invert(1); }
 </style>"""
 MIN_MEETINGS = 10
 TOP_OPPONENTS = 5
+MAX_BARS = 15
+# Session state and URL parameter for every field of builder.Query; opponent and period are handled separately
+QUERY_KEYS = {"metric": "metric", "grouping": "group", "venue": "venue", "half_time": "halftime", "role": "role"}
+EXAMPLES = {
+    "Comebacks": builder.Query(half_time="Rückstand"),
+    "Favoritenschreck": builder.Query("Siegquote", "Gegner", role="Außenseiter"),
+    "Winterblues": builder.Query(grouping="Monat"),
+    "Freitag oder Sonntag?": builder.Query(grouping="Wochentag"),
+    "Verspielte Führungen": builder.Query("Niederlagenquote", half_time="Führung"),
+    "Torfestivals": builder.Query("Spiele mit 3 oder mehr Toren", "Gegner"),
+}
 GERMAN_NUMBERS = {"number": {"decimal": ",", "thousands": ".", "grouping": [3], "currency": ["", " €"]}}
 
 
@@ -419,6 +475,239 @@ def overview_tab(league, team_view, tables, team):
                f"Durchschnitt gegen alle Gegner: {number(games['Points'].mean())} Punkte pro Spiel.")
 
 
+def trait_value(trait, value):
+    text = signed(value, trait.digits) if trait.signed else number(value, trait.digits)
+    return f"{text} %" if trait.percent else text
+
+
+def trait_rows(profile, color):
+    """One line per trait: every club is a dot, the selected one stands out in its colour."""
+    rows = ""
+    for row in profile.itertuples():
+        dots = "".join(f'<i style="left:{share * 100:.1f}%"></i>' for share in row.Shares)
+        rows += (f'<div class="trait"><div><div class="name">{escape(row.Trait.label)}</div>'
+                 f'<div class="note">{escape(row.Trait.note)}</div></div>'
+                 f'<div class="strip">{dots}<i class="club" style="left:{row.Share * 100:.1f}%;background:{color}"></i></div>'
+                 f'<div class="value">{trait_value(row.Trait, row.Value)}</div>'
+                 f'<div class="rank">Rang {row.Rank} von {row.Clubs}</div></div>')
+    st.html(f'<div style="padding:4px 20px;{CARD}">{rows}</div>')
+
+
+def match_cards(entries):
+    """Cards with a crest, a name, a note and a large value, given as (team, name, note, value, unit)."""
+    st.html("".join(
+        f'<div class="match" style="{CARD}">{crest(team, 40)}<div class="text"><div class="name">{escape(name)}</div>'
+        f'<div class="note">{escape(note)}</div></div><div><div class="value">{escape(value)}</div>'
+        f'<div class="note" style="text-align:right">{escape(unit)}</div></div></div>'
+        for team, name, note, value, unit in entries))
+
+
+def dna_tab(league, team_view, tables, team, seasons):
+    """What sets the club apart, with the other clubs of the league as a yardstick."""
+    games = team_view[team_view["Team"] == team]
+    color = theme().visible(clubs.get(team).primary)
+    profile = dna.fingerprint(team_view, team)
+    if profile.empty:
+        st.info(f"{team_name(team)} hat in dieser Liga zu wenige Spiele für einen Vergleich.")
+    else:
+        titles = dna.highlights(profile)
+        if titles:
+            figure_cards([(title, trait_value(row["Trait"], row["Value"]),
+                           f"{row['Trait'].note}, Rang {row['Rank']} von {row['Clubs']}") for title, row in titles])
+        show_chart, show_table = section("Fingerabdruck", "fingerprint")
+        if show_chart:
+            trait_rows(profile, color)
+        if show_table:
+            data_table(["Merkmal", "Wert", "Liga-Mitte", "Rang"], [
+                [f"<div><span>{escape(r.Trait.label)}</span></div>", trait_value(r.Trait, r.Value),
+                 trait_value(r.Trait, r.Median), f"{r.Rank}/{r.Clubs}"] for r in profile.itertuples()])
+        note = (f"Alle Spiele seit 2005/06, soweit Daten vorliegen. Jeder Punkt ist ein Verein mit mindestens {dna.MIN_MATCHES} Spielen "
+                "in dieser Liga; je weiter rechts, desto höher der Rang. Rang 1 heißt höchster Wert, bei Gegentoren niedrigster.")
+        if len(games) < dna.MIN_MATCHES:
+            note += f" Vorsicht: {team_name(team)} kommt nur auf {len(games)} Spiele, die Werte sind entsprechend unsicher."
+        st.caption(note)
+
+    market = dna.market_seasons(games)
+    if not market.empty:
+        show_chart, show_table = section("Gegen den Wettmarkt", "market")
+        if show_chart:
+            show(charts.market_chart(market, seasons, theme()), height=300)
+        if show_table:
+            data_table(["Saison", "Spiele", "Punkte", "Erwartet", "Unterschied"], [
+                [r.Season, r.Played, r.Points, number(r.Expected, 1), signed(r.Diff)] for r in market[::-1].itertuples()])
+        total = market["Diff"].sum()
+        balance = f"{number(abs(total), 0)} Punkte {'mehr' if total > 0 else 'weniger'}"
+        st.caption(f"Geholte Punkte minus die Punkte, die nach den Wettquoten zu erwarten waren. Über alle Saisons: {balance} als erwartet. "
+                   "Ohne Punktabzüge.")
+
+    wins, losses = dna.surprises(games)
+    if not wins.empty or not losses.empty:
+        show_chart, show_table = section("Sensationen und Blamagen", "surprises")
+        if show_chart:
+            for column, label, group in zip(st.columns(2, gap="medium"), ("Größte Sensationen", "Größte Blamagen"), (wins, losses)):
+                if not group.empty:
+                    with column:
+                        st.html(f'<div style="font-weight:600;font-size:1.15rem">{label}</div>')
+                        match_cards([
+                            (r.Opponent, team_name(r.Opponent), f"{'Zu Hause' if r.IsHome else 'Auswärts'}, {r.Date:%d.%m.%Y}. "
+                             f"Wahrscheinlichkeit: {percent(r.Prob)}", f"{r.GoalsFor}:{r.GoalsAgainst}", "")
+                            for r in group.itertuples()])
+        if show_table:
+            data_table(["Gegner", "Datum", "Ort", "Ergebnis", "Wahrsch."], [
+                [f"<div>{crest(r.Opponent, 28)}<span>{escape(team_name(r.Opponent))}</span></div>", f"{r.Date:%d.%m.%Y}",
+                 "Heim" if r.IsHome else "Ausw.", f"{r.GoalsFor}:{r.GoalsAgainst}", percent(r.Prob)]
+                for group in (wins, losses) for r in group.itertuples()])
+        st.caption("Siege und Niederlagen, die nach den Wettquoten vor dem Spiel am unwahrscheinlichsten waren. Ergebnisse aus Vereinssicht.")
+
+    twins_section(league, team_view, tables, team, color)
+
+
+def twins_section(league, team_view, tables, team, color):
+    result = dna.season_twins(team_view, team)
+    if result is None:
+        st.subheader("Saison-Zwillinge")
+        st.info(f"Für einen Vergleich braucht es mindestens {dna.MIN_PLAYED} Spiele und frühere Saisons mit gleich vielen Spieltagen.")
+        return
+    running = not features.is_finished(team_view, result.season)
+    places = tables.set_index(["Team", "Season"])["Pos"]
+    show_chart, show_table = section("Saison-Zwillinge", "twins")
+    if show_chart:
+        st.html(f'<div style="color:var(--text-secondary)">Punkte nach jedem Spiel: <strong style="color:var(--text)">'
+                f'{escape(team_name(team))} {result.season}</strong> und die drei ähnlichsten Saisons der Ligageschichte seit 2005/06</div>')
+        own = (crest_url(team), f"{team_name(team)} {result.season}", result.course)
+        twins = [(crest_url(name), f"{team_name(name)} {season}", course) for name, season, course in result.twins]
+        show(charts.twins_chart(own, twins, color, theme(), 380), height=380)
+        match_cards([(name, f"{team_name(name)} {season}",
+                      f"Nach {result.played} Spielen {course[result.played - 1]} Punkte, am Ende Platz {places[name, season]}",
+                      str(course[-1]), "Punkte") for name, season, course in result.twins])
+    if show_table:
+        data_table(["Verein", "Saison", f"Nach {result.played} Sp.", "Am Ende", "Platz"], [
+            [f"<div>{crest(name, 28)}<span>{escape(team_name(name))}</span></div>", season, course[result.played - 1], course[-1],
+             f"{places[name, season]}."] for name, season, course in result.twins])
+    st.caption("Verglichen wird der Punkteverlauf mit allen abgeschlossenen Saisons dieser Liga, die gleich viele Spieltage hatten. Ohne Punktabzüge.")
+
+    same = result.same_points
+    if running and len(same) >= dna.MIN_SAME_POINTS:
+        st.subheader("Wohin führt das?")
+        starts = same["Season"].str[:4].astype(int)
+        relegated = [places[t, s] >= league.relegation_from(start) for t, s, start in zip(same["Team"], same["Season"], starts)]
+        low, high = same["Final"].quantile([0.1, 0.9]).round().astype(int)
+        figure_cards([
+            ("Punkte am Ende", f"{same['Final'].median():.0f}", "mittlerer Wert der Vergleichsteams"),
+            ("Übliche Spanne", f"{low}–{high}", "acht von zehn Teams landeten hier"),
+            ("Abstiegszone", percent(sum(relegated) / len(relegated)), f"{sum(relegated)} von {len(relegated)} Teams"),
+        ])
+        points = result.course[-1]
+        level = f"{points}" if not result.tolerance else f"{max(points - result.tolerance, 0)} bis {points + result.tolerance}"
+        st.caption(f"Grundlage: alle {len(same)} Teams dieser Liga, die nach {result.played} Spielen {level} Punkte hatten. "
+                   "Ein Blick in die Geschichte, keine Prognose des Modells.")
+
+
+def metric_seasons(team_view, team, metric):
+    """Seasons of the club in this league for which the metric exists at all."""
+    everything = builder.select(team_view, builder.Query(metric))
+    return sorted(everything.loc[everything["Team"] == team, "Season"].unique())
+
+
+def apply_example(seasons):
+    """Fill the controls with the chosen example; everything it does not mention goes back to the default."""
+    chosen = st.session_state["example"]
+    if chosen:
+        set_query(EXAMPLES[chosen], seasons)
+        st.session_state["example"] = None
+
+
+def set_query(query, seasons):
+    for field, key in QUERY_KEYS.items():
+        st.session_state[key] = getattr(query, field)
+    st.session_state["against"] = None
+    st.session_state["period"] = (seasons[0], seasons[-1])
+
+
+def builder_tab(league, team_view, tables, team, seasons):
+    """Statistics put together by the user. The settings are part of the URL, so every result can be shared."""
+    st.pills("Beispiele", list(EXAMPLES), key="example", on_change=apply_example, args=(seasons,))
+    everywhere = {"bind": "query-params", "persist_state": "session"}
+
+    left, right = st.columns(2)
+    with left:
+        metric = st.selectbox("Kennzahl", list(builder.METRICS), key="metric", filter_mode=None, **everywhere)
+    with right:
+        grouping = st.selectbox("Aufgeteilt nach", list(builder.GROUPINGS), key="group", filter_mode=None, **everywhere)
+    switch = {"default": builder.ALL, "required": True, "width": "stretch", **everywhere}
+    left, right = st.columns(2)
+    with left:
+        venue = st.segmented_control("Spielort", [builder.ALL, *builder.VENUES], key="venue", **switch)
+        half_time = st.segmented_control("Halbzeitstand", [builder.ALL, *builder.HALF_TIMES], key="halftime", **switch)
+    opponents = list(team_view.loc[team_view["Team"] == team, "Opponent"].unique())
+    opponent = st.session_state.get("against")
+    if opponent not in opponents:
+        opponent = None
+    everyone = {"id": "", "name": "Alle Gegner", "note": league.name, "image": theme().logo(league), "search": ""}
+
+    def opponent_options():
+        options = club_options(opponents, tables)
+        options["items"].append(everyone)
+        for sort in options["sorts"]:
+            sort["groups"].insert(0, {"title": "", "ids": [""]})
+        return options
+
+    with right:
+        role = st.segmented_control("Rolle laut Wettquoten", [builder.ALL, *builder.ROLES], key="role", **switch)
+        picker.field("Gegner", "against", club_item(opponent) if opponent else everyone, "Gegner wählen", opponent_options,
+                     lambda picked: st.session_state.update(against=picked or None))
+    period = st.select_slider("Zeitraum", seasons, value=(seasons[0], seasons[-1]), key="period", **everywhere)
+    query = builder.Query(metric, grouping, venue, half_time, role, opponent, tuple(period))
+
+    selected = builder.select(team_view, query)
+    groups = builder.evaluate(selected, team, query)
+    kind = builder.METRICS[metric]
+
+    def text(value):
+        digits = 1 if kind.percent else 2
+        return (signed(value, digits) if kind.signed else number(value, digits)) + (" %" if kind.percent else "")
+
+    show_chart, show_table = section(builder.describe(query, team_name(opponent) if opponent else None), "custom")
+    if groups.empty:
+        st.info("Zu dieser Kombination gibt es keine Spiele. Nimm einen Filter heraus oder erweitere den Zeitraum.")
+        return
+    own = selected.loc[selected["Team"] == team, "Value"]
+    figure_cards([
+        (team_name(team), text(own.mean()), "Durchschnitt aller ausgewählten Spiele"),
+        ("Liga-Schnitt", text(selected["Value"].mean()), "alle Vereine, gleiche Filter"),
+        ("Spiele", f"{len(own)}", f"{query.seasons[0]} bis {query.seasons[1]}"),
+    ])
+    if show_chart:
+        # Opponents with the most matches, still sorted by value
+        shown = groups
+        if grouping == "Gegner":
+            shown = groups.loc[groups["Matches"].nlargest(MAX_BARS).index.sort_values()]
+            shown = shown.assign(Group=shown["Group"].map(team_name))
+        st.space("small")
+        show(charts.custom_chart(shown, grouping == "Gegner", theme().visible(clubs.get(team).primary),
+                                 " %" if kind.percent else "", theme()),
+             height=max(120, 34 * len(shown)) if grouping == "Gegner" else 340)
+    if show_table:
+        rows = groups[::-1] if grouping == "Saison" else groups
+        data_table([grouping, "Spiele", "Wert", "Liga"], [
+            [f"<div>{crest(r.Group, 28)}<span>{escape(team_name(r.Group))}</span></div>" if grouping == "Gegner" else r.Group,
+             r.Matches, text(r.Value), text(r.League)] for r in rows.itertuples()])
+    notes = ["Balken: Verein. Strich: Liga-Schnitt mit denselben Filtern."] if show_chart else []
+    if show_chart and len(groups) > MAX_BARS and grouping == "Gegner":
+        notes.append(f"Gezeigt sind die {MAX_BARS} häufigsten Gegner, alle stehen in der Tabelle.")
+    if groups["Few"].any():
+        notes.append(f"{'Blasse Balken beruhen' if show_chart else 'Manche Werte beruhen'} auf weniger als {builder.FEW_MATCHES} Spielen "
+                     "und sagen wenig aus.")
+    available = metric_seasons(team_view, team, metric)
+    played = team_view.loc[team_view["Team"] == team, "Season"].nunique()
+    if len(available) < played:
+        notes.append(f"Daten zu dieser Kennzahl gibt es für {len(available)} von {played} Saisons.")
+    notes.append("Zum Speichern oder Teilen einfach die Adresse der Seite kopieren.")
+    st.caption(" ".join(notes))
+    if query != builder.Query(seasons=(seasons[0], seasons[-1])):
+        st.button("Auswahl zurücksetzen", on_click=set_query, args=(builder.Query(), seasons))
+
+
 def venue_tab(team_view, team, seasons):
     """How the club does at home compared to away, with the league as a yardstick."""
     games = team_view[team_view["Team"] == team]
@@ -621,11 +910,30 @@ def preselected_club(code, teams, tables):
     return next(team for team in candidates if team in teams)
 
 
+def restore_from_url():
+    """Take over league, club and opponent from a shared link. All other settings are bound to the URL by Streamlit."""
+    if "league" in st.session_state:
+        return
+    code = st.query_params.get("league")
+    if code in LEAGUES:
+        st.session_state.update(league=code, club=st.query_params.get("club"), against=st.query_params.get("against"))
+
+
+def share(**params):
+    """Keep the URL in line with the choices made in picker dialogs."""
+    for key, value in {"league": st.session_state["league"], **params}.items():
+        if value:
+            st.query_params[key] = value
+        else:
+            st.query_params.pop(key, None)
+
+
 def main():
     st.set_page_config(page_title="anstoss", page_icon="⚽", layout="wide")
     st.html(f"<style>{theme().css_variables()}</style>{PAGE_STYLE}")
     with st.container(key="theme_watcher"):
         theme_watcher(key="theme", on_changed_change=lambda: None)
+    restore_from_url()
     with st.sidebar:
         st.title("anstoss")
         code = st.session_state.setdefault("league", config.LEAGUE)
@@ -641,7 +949,8 @@ def main():
     seasons = sorted(matches["Season"].unique())
     teams = sorted(data.list_teams(matches), key=team_name)
     with st.sidebar:
-        view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", required=True, width="stretch")
+        view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", required=True, width="stretch",
+                                    key="view", bind="query-params")
         if view == "Verein":
             team = preselected_club(code, teams, tables)
             picker.field("Verein", "club", club_item(team), "Verein wählen", lambda: club_options(teams, tables),
@@ -659,16 +968,23 @@ def main():
             standings_tab(league, matches, tables, seasons)
         with home_advantage:
             league_home_advantage_tab(league, matches)
+        share(club=None, against=None)
         return
 
     page_header(team_name(team), crest(team, 80), clubs.get(team).primary)
-    overview, venues, forecast = st.tabs(["Übersicht", "Heim & auswärts", "Prognose"])
+    overview, venues, traits, forecast, custom = st.tabs(
+        ["Übersicht", "Heim & auswärts", "DNA", "Prognose", "Baukasten"], key="tab", bind="query-params")
     with overview:
         overview_tab(league, team_view, tables, team)
     with venues:
         venue_tab(team_view, team, seasons)
+    with traits:
+        dna_tab(league, team_view, tables, team, seasons)
     with forecast:
         forecast_tab(league, matches, team_view, tables, team)
+    with custom:
+        builder_tab(league, team_view, tables, team, seasons)
+    share(club=team, against=st.session_state.get("against"))
 
 
 main()

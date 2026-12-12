@@ -14,41 +14,51 @@ from .leagues import League, official_table
 POINTS = {"W": 3, "D": 1, "L": 0}
 
 
+def _side(matches: pd.DataFrame, own: str, other: str) -> pd.DataFrame:
+    """All matches from the view of the home ("H") or the away team ("A").
+
+    Not every league has every statistic in every season; missing ones are NaN.
+    """
+    def column(name: str):
+        return matches[name] if name in matches else np.nan
+
+    names = {"H": "HomeTeam", "A": "AwayTeam"}
+    # The inverse odds add up to more than 1, the surplus is the bookmaker's margin
+    inverse = {result: 1 / column(f"B365{result}") for result in "HDA"}
+    total = sum(inverse.values())
+    return pd.DataFrame({
+        "MatchId": matches["MatchId"],
+        "Date": matches["Date"],
+        "Season": matches["Season"],
+        "SeasonStart": matches["SeasonStart"],
+        "Team": matches[names[own]],
+        "Opponent": matches[names[other]],
+        "IsHome": own == "H",
+        "GoalsFor": matches[f"FT{own}G"],
+        "GoalsAgainst": matches[f"FT{other}G"],
+        "HalfTimeFor": column(f"HT{own}G"),
+        "HalfTimeAgainst": column(f"HT{other}G"),
+        "Shots": column(f"{own}S"),
+        "ShotsOnTarget": column(f"{own}ST"),
+        "Corners": column(f"{own}C"),
+        "YellowCards": column(f"{own}Y"),
+        "RedCards": column(f"{own}R"),
+        "WinOdds": column(f"B365{own}"),
+        "WinProb": inverse[own] / total,
+        "DrawProb": inverse["D"] / total,
+    })
+
+
 def to_team_view(matches: pd.DataFrame) -> pd.DataFrame:
     """Every match twice: once from the home team's view, once from the away team's.
 
     Handy for any question of the form "How did team X do?".
     """
-    home = pd.DataFrame({
-        "MatchId": matches["MatchId"],
-        "Date": matches["Date"],
-        "Season": matches["Season"],
-        "SeasonStart": matches["SeasonStart"],
-        "Team": matches["HomeTeam"],
-        "Opponent": matches["AwayTeam"],
-        "IsHome": True,
-        "GoalsFor": matches["FTHG"],
-        "GoalsAgainst": matches["FTAG"],
-        "Shots": matches.get("HS"),
-        "ShotsOnTarget": matches.get("HST"),
-    })
-    away = pd.DataFrame({
-        "MatchId": matches["MatchId"],
-        "Date": matches["Date"],
-        "Season": matches["Season"],
-        "SeasonStart": matches["SeasonStart"],
-        "Team": matches["AwayTeam"],
-        "Opponent": matches["HomeTeam"],
-        "IsHome": False,
-        "GoalsFor": matches["FTAG"],
-        "GoalsAgainst": matches["FTHG"],
-        "Shots": matches.get("AS"),
-        "ShotsOnTarget": matches.get("AST"),
-    })
-    view = pd.concat([home, away], ignore_index=True)
+    view = pd.concat([_side(matches, "H", "A"), _side(matches, "A", "H")], ignore_index=True)
     diff = view["GoalsFor"] - view["GoalsAgainst"]
     view["Result"] = np.select([diff > 0, diff == 0], ["W", "D"], default="L")
     view["Points"] = view["Result"].map(POINTS)
+    view["ExpectedPoints"] = 3 * view["WinProb"] + view["DrawProb"]
     return view.sort_values(["Date", "MatchId", "IsHome"], ascending=[True, True, False]).reset_index(drop=True)
 
 

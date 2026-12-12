@@ -1,18 +1,42 @@
 """Streamlit dashboard. Start with: uv run streamlit run app.py"""
 
+import hashlib
 import sys
 from html import escape
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+SOURCE = Path(__file__).parent / "src"
+if str(SOURCE) not in sys.path:
+    sys.path.insert(0, str(SOURCE))
+
+
+def code_version():
+    """Changes with every edit of the package or its reference files."""
+    digest = hashlib.md5()
+    for path in sorted((SOURCE / "anstoss").rglob("*")):
+        if path.suffix in (".py", ".csv", ".json"):
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+# A deployment replaces the files while the server keeps running, with the old modules still loaded and
+# old results in the cache. So load the package again after a change, and make the version part of cache keys.
+VERSION = code_version()
+if getattr(sys.modules.get("anstoss"), "loaded_version", None) != VERSION:
+    for name in [name for name in sys.modules if name.split(".")[0] == "anstoss"]:
+        del sys.modules[name]
 
 import streamlit as st
+
+import anstoss
 
 from anstoss import builder, charts, clubs, config, data, dna, features, model, picker
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
 from anstoss.plotting import DRAW, LOSS, RESULT_COLORS, WIN, WIN_LIGHT
 from anstoss.theme import DARK, LIGHT
+
+anstoss.loaded_version = VERSION
 
 HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
 FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
@@ -182,8 +206,8 @@ GERMAN_NUMBERS = {"number": {"decimal": ",", "thousands": ".", "grouping": [3], 
 
 
 @st.cache_data(ttl="6h", show_spinner="Lade Spieldaten …")
-def load_data(code):
-    """Matches, team view and season tables of a league.
+def load_data(code, version):
+    """Matches, team view and season tables of a league; `version` is only part of the cache key.
 
     Refreshes the running season first and falls back to local files when offline.
     """
@@ -194,7 +218,7 @@ def load_data(code):
 
 
 @st.cache_resource(ttl="6h", show_spinner="Trainiere Modell …")
-def load_model(matches):
+def load_model(matches, version):
     """Forecast model on all matches, plus its hit rate on the last two completed seasons."""
     usable = model.usable_matches(features.build_match_features(matches))
     completed = sorted(s for s in usable["SeasonStart"].unique() if s < data.current_season_start())
@@ -747,7 +771,7 @@ def forecast_tab(league, matches, team_view, tables, team):
     if team not in current:
         st.info(f"{team_name(team)} spielt aktuell nicht in dieser Liga ({league.name}). Prognosen gibt es nur für aktuelle Teilnehmer.")
         return
-    outcome_model, ratings, scores = load_model(matches)
+    outcome_model, ratings, scores = load_model(matches, VERSION)
 
     left, right = st.columns(2)
     opponents = [t for t in current if t != team]
@@ -941,7 +965,7 @@ def main():
         picker.field("Wettbewerb", "league", league_item(league), "Wettbewerb wählen", league_options,
                      lambda picked: st.session_state.update(league=picked))
     try:
-        matches, team_view, tables = load_data(code)
+        matches, team_view, tables = load_data(code, VERSION)
     except FileNotFoundError:
         st.error("Keine Daten vorhanden und der Download ist fehlgeschlagen. Prüfe die Internetverbindung und lade neu.")
         st.stop()
@@ -957,7 +981,7 @@ def main():
                          lambda picked: st.session_state.update(club=picked))
             st.session_state["club"] = st.session_state["clubs"][code] = team
         if st.button("Daten aktualisieren", width="stretch"):
-            load_data.clear(code)
+            load_data.clear(code, VERSION)
             st.rerun()
         st.caption(f"Letztes Spiel in den Daten: {matches['Date'].max():%d.%m.%Y}  \nQuelle: football-data.co.uk")
 

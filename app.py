@@ -14,6 +14,8 @@ from anstoss import clubs, config, data, features, labels, model
 from anstoss.labels import team_name
 from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT_SECONDARY, WIN
 
+HEADING_FONT = "font-family:Asimovian,sans-serif;font-weight:400"
+FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
 MATCHES_PER_SEASON = 34
 MIN_MEETINGS = 10
 GERMAN_NUMBERS = {"number": {"decimal": ",", "thousands": ".", "grouping": [3], "currency": ["", " €"]}}
@@ -69,7 +71,7 @@ def club_header(team):
         '<div style="display:flex;align-items:center;gap:20px;padding-bottom:16px">'
         f'{crest(team, 80)}'
         f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15;'
-        f'font-family:Poppins,sans-serif;font-weight:600">{escape(team_name(team))}</h1></div>'
+        f'{HEADING_FONT}">{escape(team_name(team))}</h1></div>'
         f'<div style="height:5px;border-radius:3px;background:{club.primary}"></div>'
     )
 
@@ -90,7 +92,7 @@ def probability_bar(segments):
         '<div style="display:flex;flex-direction:column;gap:2px">'
         '<span style="display:flex;align-items:center;gap:8px">'
         f'<i style="width:12px;height:12px;border-radius:3px;background:{color}"></i>{escape(name)}</span>'
-        f'<span style="font-size:2rem;font-weight:600">{percent(p)}</span></div>'
+        f'<span style="font-size:2.75rem;line-height:1.1;{FIGURE_FONT}">{percent(p)}</span></div>'
         for name, p, color in segments)
     st.html('<div style="display:flex;gap:2px;height:28px;border-radius:6px;overflow:hidden">' + bar + '</div>'
             '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding-top:14px">'
@@ -273,7 +275,9 @@ def forecast_tab(matches, team_view, team):
 def main():
     st.set_page_config(page_title="anstoss", page_icon="⚽", layout="wide")
     # Streamlit's fixed header is 3.75rem high and can be opaque, so content must start below it
-    st.html("<style>.stMainBlockContainer{max-width:1080px;padding-top:5rem}</style>")
+    st.html("<style>.stMainBlockContainer{max-width:1080px;padding-top:5rem}"
+            f"[data-testid=stMetricValue],[data-testid=stMetricValue] *{{{FIGURE_FONT}}}"
+            "[data-testid=stMetricValue]{font-size:2.75rem;line-height:1.1}</style>")
     try:
         matches, team_view = load_data()
     except FileNotFoundError:

@@ -5,12 +5,29 @@ enableStaticServing = true
 base = "light"
 primaryColor = "#191919"
 textColor = "#191919"
-headingFont = "Poppins"
-headingFontWeights = [600, 600, 600, 600, 600, 600]
+font = "Poppins"
+headingFont = "Asimovian"
+headingFontWeights = [400, 400, 400, 400, 400, 400]
+
+[[theme.fontFaces]]
+family = "Poppins"
+url = "app/static/Poppins-Regular.ttf"
+weight = 400
 
 [[theme.fontFaces]]
 family = "Poppins"
 url = "app/static/Poppins-SemiBold.ttf"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Asimovian"
+url = "app/static/Asimovian-Regular.ttf"
+weight = 400
+
+# Key figures, applied in app.py
+[[theme.fontFaces]]
+family = "Barlow Condensed"
+url = "app/static/BarlowCondensed-SemiBold.ttf"
 weight = 600
 
 [client]

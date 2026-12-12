@@ -48,7 +48,7 @@ Run `/Applications/Python 3.13/Install Certificates.command` once.
 
 ```
 app.py             Streamlit dashboard: club, home advantage, match forecast
-static/            Poppins, the heading font (SIL Open Font License)
+static/            fonts: Asimovian (headings), Poppins (text), Barlow Condensed (key figures), all SIL OFL
 data/raw/          original CSVs (never edit by hand)
 data/processed/    cleaned intermediate data
 notebooks/

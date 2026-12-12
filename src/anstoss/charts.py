@@ -34,6 +34,12 @@ def needs_point(values: pd.Series) -> pd.Series:
     return isolated | (values.index == values.last_valid_index())
 
 
+def ink_on(color: str) -> str:
+    """Readable text colour on a filled badge: white on dark colours, dark on light ones."""
+    red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return TEXT if 0.299 * red + 0.587 * green + 0.114 * blue > 150 else "white"
+
+
 def _line(base, y, color):
     # "monotone" never overshoots the data, so the curve shows no values that did not occur
     return base.mark_line(interpolate="monotone", color=color, strokeWidth=3, strokeCap="round").encode(y=y)
@@ -58,17 +64,17 @@ def _hover(base, series, y_options, tooltip):
 
 
 def position_chart(positions: pd.DataFrame, seasons: list[str], best_season: str | None, color: str):
-    """League position as a smooth line; only the best and the latest season are labelled."""
+    """League position as a smooth line; the best and the latest season carry a badge."""
     df = positions.set_index("Season").reindex(seasons)
     labelled = {best_season, df["Pos"].last_valid_index()}
-    df["Point"] = needs_point(df["Pos"]) | (df.index == best_season)
-    df["Label"] = [f"{pos:.0f}." if season in labelled else "" for season, pos in df["Pos"].items()]
+    df["Badge"] = df.index.isin(labelled)
+    df["Point"] = needs_point(df["Pos"]) & ~df["Badge"]
     df = df.rename_axis("Season").reset_index()
 
     # All layers need the same scale, otherwise Vega merges the domains into an empty chart
     y_options = {
         "title": None,
-        "scale": alt.Scale(domain=[-0.5, 18.5], reverse=True, nice=False, zero=False),
+        "scale": alt.Scale(domain=[0, 19], reverse=True, nice=False, zero=False),
         "axis": alt.Axis(values=[1, 6, 12, 18], labelExpr="datum.value + '.'"),
     }
     base = alt.Chart(df).encode(x=alt.X("Season:N", title=None, sort=None, axis=season_axis(seasons)))
@@ -79,17 +85,22 @@ def position_chart(positions: pd.DataFrame, seasons: list[str], best_season: str
     threshold = alt.Chart(pd.DataFrame({"Pos": [15.5]})).encode(y=y)
     relegation = alt.layer(
         threshold.mark_rule(color=LOSS, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round"),
-        threshold.mark_text(text="Abstiegszone", align="left", baseline="middle", dx=8, fontSize=13,
+        threshold.mark_text(text="Abstiegszone", align="left", baseline="middle", dx=12, fontSize=13,
                             color=TEXT_SECONDARY).encode(x=alt.value("width")),
     )
-    area = base.mark_area(interpolate="monotone", color=fade, opacity=0.22).encode(y=y, y2=alt.datum(18.5))
-    marked = base.transform_filter("datum.Point")
-    text = marked.mark_text(dy=-18, fontSize=20, font="Barlow Condensed", fontWeight=600, color=TEXT).encode(
-        y=y, text="Label:N")
+    area = base.mark_area(interpolate="monotone", color=fade, opacity=0.22).encode(y=y, y2=alt.datum(19))
     tooltip = [alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Pos:Q", title="Platz"),
                alt.Tooltip("Pts:Q", title="Punkte"), alt.Tooltip("Played:Q", title="Spiele")]
-    return alt.layer(area, relegation, _line(base, y, color), _points(marked, y, color), text,
-                     _hover(base, {"Pos": color}, y_options, tooltip))
+    # The number sits inside the marker and on top of everything else, so no line can cross it
+    badge = base.transform_filter("datum.Badge").encode(y=y, tooltip=tooltip)
+    badges = alt.layer(
+        badge.mark_point(size=620, filled=True, color=color, stroke="white", strokeWidth=3, opacity=1),
+        badge.mark_text(fontSize=17, font="Barlow Condensed", fontWeight=600, color=ink_on(color),
+                        baseline="middle", dy=1).encode(text=alt.Text("Pos:Q", format="d")),
+    )
+    return alt.layer(area, relegation, _line(base, y, color),
+                     _points(base.transform_filter("datum.Point"), y, color),
+                     _hover(base, {"Pos": color}, y_options, tooltip), badges)
 
 
 def points_chart(ppg: pd.DataFrame, club: Club):

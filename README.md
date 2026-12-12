@@ -35,6 +35,7 @@ They are **not** checked into the Git repo.
 brew install uv              # once
 cd anstoss
 uv sync                      # creates .venv and installs all packages
+uv run streamlit run app.py  # open the dashboard
 uv run jupyter lab           # open the notebooks
 ```
 
@@ -46,6 +47,7 @@ Run `/Applications/Python 3.13/Install Certificates.command` once.
 ## Structure
 
 ```
+app.py             Streamlit dashboard: club, home advantage, match forecast
 data/raw/          original CSVs (never edit by hand)
 data/processed/    cleaned intermediate data
 notebooks/
@@ -55,7 +57,8 @@ src/anstoss/
   config.py        club, league, time range
   data.py          downloading and loading the data
   features.py      team view, league tables, rolling form, Elo rating (for all teams)
-  labels.py        display labels for tables shown to the user
+  labels.py        German display labels for tables and team names
+  model.py         outcome model and fixture predictions
   plotting.py      consistent plot style
 tests/             small tests for the feature logic
 reports/figures/   exported charts (club charts carry the team name in the file name)
@@ -77,4 +80,3 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - Compare several clubs directly (e.g. league position over time for 2–3 teams)
 - Expected goals (xG) as a feature, e.g. from Understat or FBref
 - Poisson model for exact scores
-- A small Streamlit dashboard with a club dropdown

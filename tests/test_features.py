@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from anstoss import data, features
+from anstoss import data, features, model
 
 
 @pytest.fixture
@@ -68,3 +68,22 @@ def test_season_codes():
     assert data.season_code(2024) == "2425"
     assert data.season_code(2009) == "0910"
     assert data.season_label(2024) == "2024/25"
+
+
+def test_fixture_prediction(matches):
+    later = matches.assign(
+        Date=matches["Date"] + pd.DateOffset(years=1), SeasonStart=2025, Season="2025/26"
+    )
+    both = pd.concat([matches, later], ignore_index=True)
+    both["MatchId"] = both.index
+    train = model.usable_matches(features.build_match_features(both))
+    assert set(train["SeasonStart"]) == {2025}
+
+    p = model.predict_fixture(
+        model.train_model(train),
+        features.compute_elo(both).attrs["final_ratings"],
+        features.to_team_view(both),
+        "Mainz", "Dortmund",
+    )
+    assert set(p) == {"H", "D", "A"}
+    assert sum(p.values()) == pytest.approx(1)

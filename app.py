@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 import streamlit as st
 
-from anstoss import charts, clubs, config, data, features, model
+from anstoss import charts, clubs, config, data, features, model, picker
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
 from anstoss.plotting import DRAW, LOSS, RESULT_COLORS, WIN, WIN_LIGHT
@@ -90,6 +90,22 @@ PAGE_STYLE = """<style>
 }
 [data-testid="stButtonGroup"] [role="radio"]:focus-visible,
 [data-testid="stButton"] button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+[role="dialog"] h2 { font-family: Poppins, sans-serif; font-weight: 600; }
+
+/* Picker fields: a button that looks like the other controls, with the crest on the left */
+.pick-label { font-size: .95rem; margin-bottom: 6px; }
+[class*="st-key-open_"] button { justify-content: flex-start; gap: 10px; padding: 0 12px; }
+[class*="st-key-open_"] button::before {
+  content: ""; flex: none; width: 26px; height: 26px; background: center / contain no-repeat;
+  filter: var(--logo-filter);
+}
+[class*="st-key-open_"] button > div { flex: 0 1 auto; width: auto; min-width: 0; margin-right: auto; }
+[class*="st-key-open_"] button p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[class*="st-key-open_"] button { position: relative; padding-right: 40px; }
+[class*="st-key-open_"] button [data-testid="stIconMaterial"] {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 1.2rem;
+}
 
 /* Tables */
 .table-card { padding: 8px 20px; }
@@ -181,15 +197,14 @@ def percent(value):
     return f"{value * 100:.0f} %"
 
 
-def crest(team, size):
+def crest_url(team):
+    """Crest of a club; a few defunct clubs have none online and get a badge with their initial."""
     club = clubs.get(team)
-    if not club.crest:
-        # A few defunct clubs have no crest online: show their initial in the club colour instead
-        initial = next(word for word in club.name.split()[::-1] if word[0].isalpha())[0]
-        return (f'<span style="flex:none;display:inline-flex;align-items:center;justify-content:center;width:{size}px;'
-                f'height:{size}px;border-radius:50%;background:{club.primary};color:{charts.ink_on(club.primary)};'
-                f'font-size:{size * .5:.0f}px;line-height:1;{FIGURE_FONT}">{escape(initial)}</span>')
-    return (f'<img src="{escape(club.crest)}" alt="" '
+    return club.crest or picker.initial_badge(club.name, club.primary, charts.ink_on(club.primary))
+
+
+def crest(team, size):
+    return (f'<img src="{escape(crest_url(team))}" alt="" '
             f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none;filter:var(--logo-filter)">')
 
 
@@ -445,7 +460,7 @@ def venue_tab(team_view, team, seasons):
             for r in ppg.dropna()[::-1].itertuples()])
 
 
-def forecast_tab(league, matches, team_view, team):
+def forecast_tab(league, matches, team_view, tables, team):
     current = sorted(data.list_teams(matches, season_start=matches["SeasonStart"].max()), key=team_name)
     if team not in current:
         st.info(f"{team_name(team)} spielt aktuell nicht in dieser Liga ({league.name}). Prognosen gibt es nur für aktuelle Teilnehmer.")
@@ -454,9 +469,13 @@ def forecast_tab(league, matches, team_view, team):
 
     left, right = st.columns(2)
     opponents = [t for t in current if t != team]
-    default = opponents.index(max(opponents, key=ratings.get))  # the strongest rival
-    opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{league.code}_{team}",
-                              filter_mode=None)
+    state = f"opponent_{league.code}_{team}"
+    opponent = st.session_state.get(state)
+    if opponent not in opponents:
+        opponent = max(opponents, key=ratings.get)  # the strongest rival
+    with left:
+        picker.field("Gegner", "opponent", club_item(opponent), "Gegner wählen",
+                     lambda: club_options(opponents, tables), lambda picked: st.session_state.update({state: picked}))
     venue = right.segmented_control("Spielort", ["Gesamt", "Heimspiel", "Auswärtsspiel"], default="Gesamt",
                                     required=True, width="stretch")
 
@@ -527,6 +546,58 @@ def league_home_advantage_tab(league, matches):
     st.caption("2020/21 wurde fast komplett ohne Zuschauer gespielt. Die letzte Saison läuft eventuell noch.")
 
 
+def club_item(team, note=""):
+    # The name from the data is searchable too, e.g. "Milan" for AC Mailand
+    return {"id": team, "name": team_name(team), "note": note, "image": crest_url(team), "search": team}
+
+
+def club_options(teams, tables):
+    """Picker content for clubs: the league's current clubs first, former ones below."""
+    latest = tables["Season"].max()
+    position = tables[tables["Season"] == latest].set_index("Team")["Pos"]
+    last_season = tables.groupby("Team")["Season"].max()
+    seasons = tables.groupby("Team").size()
+    by_name = sorted(teams, key=team_name)
+    current = [team for team in by_name if team in position.index]
+    former = [team for team in by_name if team not in position.index]
+
+    def groups(order):
+        return [{"title": f"Saison {latest}", "ids": sorted(current, key=order)},
+                {"title": "Früher in dieser Liga", "ids": sorted(former, key=order)}]
+
+    return {
+        "kind": "clubs", "placeholder": "Verein suchen",
+        "items": [club_item(team, f"Platz {position[team]}" if team in position.index else f"zuletzt {last_season[team]}")
+                  for team in teams],
+        "sorts": [
+            {"key": "position", "label": "Tabelle", "groups": groups(lambda t: position.get(t, 0))},
+            {"key": "name", "label": "A–Z", "groups": [{"title": "", "ids": by_name}]},
+            {"key": "seasons", "label": "Meiste Saisons", "groups": [
+                {"title": "Saisons in dieser Liga seit 2005/06", "ids": sorted(by_name, key=lambda t: -seasons[t])}]},
+        ],
+    }
+
+
+def league_item(league):
+    tier = [code for code, other in LEAGUES.items() if other.country == league.country].index(league.code) + 1
+    return {"id": league.code, "name": league.name, "note": f"{league.country}, {tier}. Liga", "image": league.logo, "search": league.country}
+
+
+def league_options():
+    countries = dict.fromkeys(league.country for league in LEAGUES.values())
+    return {
+        "kind": "leagues", "placeholder": "Wettbewerb oder Land suchen",
+        "items": [league_item(league) for league in LEAGUES.values()],
+        "sorts": [
+            {"key": "country", "label": "Nach Land", "groups": [
+                {"title": country, "ids": [code for code, league in LEAGUES.items() if league.country == country]}
+                for country in countries]},
+            {"key": "name", "label": "A–Z", "groups": [
+                {"title": "", "ids": sorted(LEAGUES, key=lambda code: LEAGUES[code].name)}]},
+        ],
+    }
+
+
 def preselected_club(code, teams, tables):
     """The club to show first: the one last viewed if it has played in this league, otherwise the
     last one viewed in this league, the default club or the current leader."""
@@ -543,9 +614,10 @@ def main():
         theme_watcher(key="theme", on_changed_change=lambda: None)
     with st.sidebar:
         st.title("anstoss")
-        code = st.selectbox("Wettbewerb", list(LEAGUES), index=list(LEAGUES).index(config.LEAGUE),
-                            format_func=lambda c: str(LEAGUES[c]), filter_mode=None)
-    league = LEAGUES[code]
+        code = st.session_state.setdefault("league", config.LEAGUE)
+        league = LEAGUES[code]
+        picker.field("Wettbewerb", "league", league_item(league), "Wettbewerb wählen", league_options,
+                     lambda picked: st.session_state.update(league=picked))
     try:
         matches, team_view, tables = load_data(code)
     except FileNotFoundError:
@@ -557,8 +629,9 @@ def main():
     with st.sidebar:
         view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", required=True, width="stretch")
         if view == "Verein":
-            team = st.selectbox("Verein", teams, index=teams.index(preselected_club(code, teams, tables)),
-                                format_func=team_name, filter_mode=None)
+            team = preselected_club(code, teams, tables)
+            picker.field("Verein", "club", club_item(team), "Verein wählen", lambda: club_options(teams, tables),
+                         lambda picked: st.session_state.update(club=picked))
             st.session_state["club"] = st.session_state["clubs"][code] = team
         if st.button("Daten aktualisieren", width="stretch"):
             load_data.clear(code)
@@ -581,7 +654,7 @@ def main():
     with venues:
         venue_tab(team_view, team, seasons)
     with forecast:
-        forecast_tab(league, matches, team_view, team)
+        forecast_tab(league, matches, team_view, tables, team)
 
 
 main()

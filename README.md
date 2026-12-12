@@ -85,6 +85,7 @@ src/anstoss/
   labels.py        German display labels for tables and team names
   leagues.py       supported leagues: logos, relegation places, tie-breakers, points deductions
   model.py         outcome model and fixture predictions
+  picker.py        searchable dialog for choosing clubs and leagues
   plotting.py      consistent plot style
   theme.py         light and dark colours of the dashboard
   reference/       clubs.csv and the official final tables

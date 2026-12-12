@@ -21,6 +21,7 @@ class Club(NamedTuple):
 
 
 DEFAULT = Club("#257de0", "#191919", None)
+LEAGUE = Club("#d20515", "#1f1f1f", WIKIMEDIA + "en/d/df/Bundesliga_logo_%282017%29.svg")
 
 CLUBS = {
     "Aachen": Club("#dba800", "#1f1f1f", WIKIMEDIA + "commons/9/94/Alemannia_Aachen_2010.svg"),

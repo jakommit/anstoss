@@ -68,7 +68,8 @@ def club_header(team):
     st.html(
         '<div style="display:flex;align-items:center;gap:20px;padding-bottom:16px">'
         f'{crest(team, 80)}'
-        f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15">{escape(team_name(team))}</h1></div>'
+        f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15;'
+        f'font-family:Poppins,sans-serif;font-weight:600">{escape(team_name(team))}</h1></div>'
         f'<div style="height:5px;border-radius:3px;background:{club.primary}"></div>'
     )
 

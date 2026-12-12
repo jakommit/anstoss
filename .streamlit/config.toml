@@ -1,7 +1,17 @@
+[server]
+enableStaticServing = true
+
 [theme]
 base = "light"
 primaryColor = "#191919"
 textColor = "#191919"
+headingFont = "Poppins"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+
+[[theme.fontFaces]]
+family = "Poppins"
+url = "app/static/Poppins-SemiBold.ttf"
+weight = 600
 
 [client]
 toolbarMode = "minimal"

@@ -26,11 +26,12 @@ if getattr(sys.modules.get("anstoss"), "loaded_version", None) != VERSION:
     for name in [name for name in sys.modules if name.split(".")[0] == "anstoss"]:
         del sys.modules[name]
 
+import pandas as pd
 import streamlit as st
 
 import anstoss
 
-from anstoss import builder, charts, clubs, config, data, dna, features, model, picker, records
+from anstoss import builder, charts, clubs, config, data, dna, features, model, picker, records, simulation, standings
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
 from anstoss.plotting import DRAW, LOSS, RESULT_COLORS, WIN, WIN_LIGHT
@@ -153,6 +154,8 @@ img[src$="#invert"] { filter: invert(1); }
 .data-table td:not(.team), .data-table td.number { font-family: Iosevka Charon Mono, Barlow Semi Condensed, monospace; }
 .data-table td.number { font-weight: 400; }
 .data-table small { display: block; font: 400 .85rem/1.3 Barlow Semi Condensed, sans-serif; color: var(--text-secondary); }
+.data-table td:not(.team) { white-space: nowrap; }
+.data-table td small, .data-table td:has(.text) { white-space: normal; }
 .data-table .text { font-family: Barlow Semi Condensed, sans-serif; }
 .data-table td.points { font-weight: 700; }
 .data-table .relegation td { border-top: 2px dotted #e8474c; }
@@ -191,6 +194,25 @@ img[src$="#invert"] { filter: invert(1); }
 .bingo span { margin-top: 4px; font-size: .85rem; line-height: 1; }
 .bingo .missing { color: var(--text-faint); border: 2px dashed var(--grid); }
 
+/* Ranking with one bar per club or league */
+.bar-row { display: grid; grid-template-columns: 230px 1fr 4.5rem; align-items: center; gap: 0 16px; padding: 7px 0; }
+.bar-row .name { display: flex; align-items: center; gap: 12px; min-width: 0; font-weight: 600; line-height: 1.2; }
+.bar-row .track { position: relative; height: 18px; }
+.bar-row .track div { position: absolute; top: 0; height: 100%; min-width: 3px; border-radius: 5px; }
+.bar-row .track.diverging::before { content: ""; position: absolute; left: 50%; top: -9px; bottom: -9px; width: 1px;
+  background: var(--text-faint); }
+.bar-row .value { font: 600 1.6rem/1 Barlow Condensed, sans-serif; text-align: right; white-space: nowrap; }
+.narrow .bar-row { grid-template-columns: 170px 1fr 4rem; }
+
+/* Chances for every final position: clubs from top to bottom, positions from left to right */
+.places { display: grid; gap: 3px; align-items: center; }
+.places .name { display: flex; align-items: center; gap: 10px; min-width: 0; padding-right: 10px; font-weight: 600; line-height: 1.15; }
+.places .head { text-align: center; font-size: .85rem; color: var(--text-secondary); }
+.places .cell { display: flex; align-items: center; justify-content: center; height: 32px; min-width: 0; border-radius: 6px;
+  font: 600 1rem/1 Barlow Condensed, sans-serif; }
+.places .zone { position: relative; }
+.places .zone::before { content: ""; position: absolute; left: -3px; top: -2px; bottom: -2px; border-left: 2px dotted #e8474c; }
+
 /* Match cards */
 .match { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 10px; }
 .match .text { flex: 1; min-width: 0; }
@@ -207,11 +229,19 @@ img[src$="#invert"] { filter: invert(1); }
   .trait .strip { grid-column: 1 / -1; grid-row: 2; margin: 4px 10px; }
   .trait .rank { grid-column: 1 / -1; }
   .streak { grid-template-columns: 1fr auto; gap: 8px 12px; }
-  .streak .track { grid-column: 1 / -1; grid-row: 2; }
+  .streak > .track, .streak .progress { grid-column: 1 / -1; grid-row: 2; }
   .bingo { gap: 4px; }
   .bingo div { height: 52px; border-radius: 9px; }
   .bingo b { font-size: 1.25rem; }
   .bingo span { margin-top: 2px; font-size: .75rem; }
+  .bar-row, .narrow .bar-row { grid-template-columns: minmax(0, 8.5rem) 1fr 3.6rem; gap: 0 10px; }
+  .bar-row .name { gap: 8px; }
+  .places { gap: 2px 1px; }
+  .places .name { padding-right: 4px; }
+  .places .name span, .places .cell b { display: none; }
+  .places .cell { height: 24px; border-radius: 3px; }
+  .places .head { font-size: .7rem; }
+  .places .head:nth-child(even) { visibility: hidden; }
   .table-card { padding: 8px 10px; }
   .data-table .wide { display: none; }
   .data-table .team div { gap: 8px; }
@@ -223,6 +253,8 @@ img[src$="#invert"] { filter: invert(1); }
 MIN_MEETINGS = 10
 TOP_OPPONENTS = 5
 MAX_BARS = 15
+COMPARED_SEASONS = 5
+FULL_TABLE = "Gesamttabelle"
 # Session state and URL parameter for every field of builder.Query; opponent and period are handled separately
 QUERY_KEYS = {"metric": "metric", "grouping": "group", "venue": "venue", "half_time": "halftime", "role": "role"}
 EXAMPLES = {
@@ -264,6 +296,49 @@ def load_model(matches, version):
 
 # Streamlit does not rerun the app when the theme changes, so charts and cards would keep the old colours.
 # This invisible component watches the app container and triggers a rerun as soon as its colour scheme changes.
+@st.cache_data(ttl="6h", show_spinner="Simuliere die restliche Saison …")
+def load_forecast(code, matches, version):
+    """Chances for every final position of the running season, or None if there is nothing to forecast."""
+    season = matches[matches["SeasonStart"] == matches["SeasonStart"].max()]
+    if season["SeasonStart"].iloc[0] != data.current_season_start() or not simulation.can_simulate(season):
+        return None
+    elo = features.compute_elo(matches)
+    rated = matches.merge(elo, on="MatchId")
+    rated["EloDiff"] = rated["HomeElo"] - rated["AwayElo"]
+    # Without the first season, in which the ratings have not settled yet
+    goal_model = simulation.fit_goal_model(rated[rated["SeasonStart"] > rated["SeasonStart"].min()])
+    return simulation.simulate_season(season, elo.attrs["final_ratings"], goal_model, LEAGUES[code])
+
+
+@st.cache_data(ttl="6h", show_spinner=False)
+def load_league_streaks(team_view, version):
+    return standings.league_streaks(team_view)
+
+
+@st.cache_data(ttl="6h", show_spinner=False)
+def load_elo_course(matches, team, version):
+    return features.elo_course(matches, features.compute_elo(matches), team)
+
+
+@st.cache_data(ttl="24h", show_spinner="Vergleiche alle Ligen …")
+def load_comparison(version):
+    """One row per league with the figures of the last completed seasons; leagues without data are missing."""
+    last = data.current_season_start() - 1
+    first = last - COMPARED_SEASONS + 1
+    profiles = {}
+    for code, league in LEAGUES.items():
+        data.download_seasons(code, first=first, last=last)
+        try:
+            matches = data.load_matches(code)
+        except FileNotFoundError:
+            continue
+        matches = matches[matches["SeasonStart"].between(first, last)]
+        if matches["SeasonStart"].nunique() == COMPARED_SEASONS:
+            tables = features.season_tables(features.to_team_view(matches), league)
+            profiles[code] = standings.league_profile(matches, tables)
+    return pd.DataFrame.from_dict(profiles, orient="index")
+
+
 THEME_WATCHER_JS = """export default function ({ parentElement, setTriggerValue }) {
   const host = parentElement.host ?? parentElement;
   const app = host.closest(".stApp");
@@ -298,6 +373,14 @@ def signed(value, digits=1):
 
 def percent(value):
     return f"{value * 100:.0f} %"
+
+
+def chance(value, rounded=None):
+    """Forecast probability; never claims certainty for something that is only very likely or unlikely."""
+    rounded = round(value * 100) if rounded is None else rounded
+    if 0 < value and rounded == 0:
+        return "<1 %"
+    return ">99 %" if value < 1 and rounded == 100 else f"{rounded:.0f} %"
 
 
 def crest_url(team):
@@ -409,11 +492,11 @@ def section(title, key):
         st.subheader(title)
         with st.popover("Darstellung", icon=":material/tune:", type="tertiary", width="content"):
             view = st.segmented_control("Darstellung", ["Grafik", "Tabelle", "Beides"], default="Grafik",
-                                        required=True, key=f"view_{key}", width="stretch")
+                                        required=True, key=f"view_{key}", width="stretch", persist_state="session")
     return view != "Tabelle", view != "Grafik"
 
 
-def standings(league_table, relegation_from):
+def league_standings(league_table, relegation_from):
     """League table with crests. Less important columns are hidden on small screens."""
     columns = [("Sp.", "Played", ""), ("S", "W", "wide"), ("U", "D", "wide"), ("N", "L", "wide"),
                ("Tore", None, "wide"), ("Diff.", "GD", ""), ("Pkt.", "Pts", "points")]
@@ -474,7 +557,7 @@ def show(chart, height=320):
     )
 
 
-def overview_tab(league, team_view, tables, team):
+def overview_tab(league, matches, team_view, tables, team):
     games = team_view[team_view["Team"] == team]
     positions = tables[tables["Team"] == team]
     latest = positions.iloc[-1]
@@ -499,6 +582,38 @@ def overview_tab(league, team_view, tables, team):
         data_table(["Saison", "Platz", "Spiele", "Diff.", "Punkte"], [
             [r.Season, f"{r.Pos}.", r.Played, signed(r.GD, 0), r.Pts] for r in positions[::-1].itertuples()])
 
+    season = latest["Season"]
+    show_chart, show_table = section(f"Saisonverlauf {season}", "course")
+    table = tables[tables["Season"] == season].set_index("Team")
+    course = standings.position_course(team_view, season, table)
+    course = course[(course["Team"] == team) & (course["Match"] <= latest["Played"])]
+    color = theme().visible(clubs.get(team).primary)
+    if show_chart:
+        show(charts.season_course_chart(course, len(table), league.relegation_from(int(latest["SeasonStart"])), color, theme()))
+    if show_table:
+        played = games[games["Season"] == season]
+        data_table(["Gegner", "Ergebnis", "Punkte", "Platz"], [
+            [club_cell(g.Opponent, f"{'Zu Hause' if g.IsHome else 'Auswärts'}, {g.Date:%d.%m.%Y}"), f"{g.GoalsFor}:{g.GoalsAgainst}", c.Points, f"{c.Pos}."]
+            for g, c in reversed(list(zip(played.itertuples(), course.itertuples())))])
+    halves = [season_games["Points"] for _, season_games in games[games["Season"] == season].groupby(
+        games[games["Season"] == season].reset_index().index.to_numpy() >= len(table) - 1)]
+    st.caption("Tabellenplatz nach jedem Spiel, gepunktete Linie: Beginn der Abstiegszone. "
+               + (f"Hinrunde: {halves[0].sum()} Punkte, Rückrunde: {halves[1].sum()} Punkte aus {len(halves[1])} Spielen. " if len(halves) == 2 else "")
+               + "Bei Nachholspielen kann der Stand vom damaligen Spieltag abweichen.")
+
+    elo = load_elo_course(matches, team, VERSION)
+    show_chart, show_table = section("Formkurve", "elo")
+    peak, low = elo.loc[elo["Elo"].idxmax()], elo.loc[elo["Elo"].idxmin()]
+    if show_chart:
+        show(charts.elo_chart(elo, color, theme()))
+    if show_table:
+        data_table(["Saison", "Beginn", "Höchster", "Tiefster", "Ende"], [
+            [name, *(f"{value:.0f}" for value in (e.iloc[0], e.max(), e.min(), e.iloc[-1]))]
+            for name, e in reversed(list(elo.assign(Season=[*games["Season"], games["Season"].iloc[-1]]).groupby("Season")["Elo"]))])
+    st.caption(f"Elo-Rating: steigt mit Siegen, vor allem gegen starke Gegner, und fällt mit Niederlagen. 1500 (gepunktet) ist der Startwert. "
+               f"Höchststand: {peak['Elo']:.0f} am {peak['Date']:%d.%m.%Y}, Tiefststand: {low['Elo']:.0f} am {low['Date']:%d.%m.%Y}. "
+               "Lücken: Jahre in einer anderen Liga.")
+
     opponents = games.groupby("Opponent").agg(
         Played=("Points", "size"),
         Wins=("Result", lambda r: (r == "W").sum()),
@@ -522,7 +637,7 @@ def overview_tab(league, team_view, tables, team):
                     st.html(f'<div style="font-weight:600;font-size:1.15rem">{label}</div>')
                     opponent_cards(group)
     if show_table:
-        data_table(["Gegner", "Spiele", "S", "U", "N", "Pkt./Spiel"], [
+        data_table(["Gegner", "Sp.", "S", "U", "N", "Schnitt"], [
             [f"<div>{crest(name, 28)}<span>{escape(team_name(name))}</span></div>",
              r.Played, r.Wins, r.Draws, r.Losses, number(r.PPG)]
             for name, r in zip(opponents.index, opponents.itertuples())])
@@ -546,6 +661,27 @@ def trait_rows(profile, color):
                  f'<div class="value">{trait_value(row.Trait, row.Value)}</div>'
                  f'<div class="rank">Rang {row.Rank} von {row.Clubs}</div></div>')
     st.html(f'<div style="padding:4px 20px;{CARD}">{rows}</div>')
+
+
+def bar_rows(rows, narrow=False):
+    """Ranking as bars. Rows are (image HTML, name, left edge in %, width in %, colour, value); a left edge of
+    None means the bars start at the left, otherwise they grow from the zero line in the middle."""
+    body = ""
+    for image, name, left, width, color, value in rows:
+        css = "track" if left is None else "track diverging"
+        body += (f'<div class="bar-row"><div class="name">{image}<span>{escape(name)}</span></div>'
+                 f'<div class="{css}"><div style="left:{left or 0:.2f}%;width:{width:.2f}%;background:{color}"></div></div>'
+                 f'<div class="value">{escape(value)}</div></div>')
+    st.html(f'<div{" class=narrow" if narrow else ""} style="padding:10px 20px;{CARD}">{body}</div>')
+
+
+def column_title(text):
+    st.html(f'<div style="font-weight:600;font-size:1.15rem">{escape(text)}</div>')
+
+
+def club_cell(team, note=""):
+    small = f"<small>{escape(note)}</small>" if note else ""
+    return f"<div>{crest(team, 28)}<span>{escape(team_name(team))}{small}</span></div>"
 
 
 def match_cards(entries):
@@ -931,28 +1067,317 @@ def forecast_tab(league, matches, team_view, tables, team):
                f"{percent(scores['home'])} gebracht. Verletzungen, Sperren und Transfers kennt das Modell nicht.")
 
 
-def standings_tab(league, matches, tables, seasons):
+def standings_tab(league, matches, team_view, tables, seasons):
     state = f"season_{league.code}"
     season = st.session_state.get(state, seasons[-1])
     winners = tables[tables["Pos"] == 1].set_index("Season")
-    with st.container(width=260):
+    left, right, _ = st.columns([1, 1, 1])
+    with left:
         picker.field("Saison", "season", season_item(season, winners.loc[season]), "Saison wählen",
                      lambda: season_options(seasons, winners), lambda picked: st.session_state.update({state: picked}))
+    variant = right.selectbox("Tabelle", [FULL_TABLE, *standings.VARIANTS], key="table", filter_mode=None,
+                              bind="query-params", persist_state="session")
     table = tables[tables["Season"] == season].set_index("Team")
     start = int(table["SeasonStart"].iloc[0])
-    standings(table, league.relegation_from(start))
-
+    relegation = league.relegation_from(start)
+    finished = table["Finished"].all()
     last_match = matches.loc[matches["Season"] == season, "Date"].max()
-    notes = ["Abschlusstabelle." if table["Finished"].all() else f"Stand: {last_match:%d.%m.%Y}.",
-             "Gepunktete Linie: Beginn der Abstiegszone."]
-    if table["Finished"].all() and table["Played"].max() < 2 * (len(table) - 1) - 1:
-        notes.append("Die Saison wurde vorzeitig abgebrochen.")
-    deducted = 3 * table["W"] + table["D"] - table["Pts"]
-    if (deducted > 0).any():
-        notes.append("Punktabzüge: " + ", ".join(f"{team_name(t)} {n}" for t, n in deducted[deducted > 0].items()) + ".")
-    if start in league.season_notes:
-        notes.append(league.season_notes[start])
+    notes = ["Abschlusstabelle." if finished else f"Stand: {last_match:%d.%m.%Y}."]
+    if variant == FULL_TABLE:
+        league_standings(table, relegation)
+        notes.append("Gepunktete Linie: Beginn der Abstiegszone.")
+        if finished and table["Played"].max() < 2 * (len(table) - 1) - 1:
+            notes.append("Die Saison wurde vorzeitig abgebrochen.")
+        deducted = 3 * table["W"] + table["D"] - table["Pts"]
+        if (deducted > 0).any():
+            notes.append("Punktabzüge: " + ", ".join(f"{team_name(t)} {n}" for t, n in deducted[deducted > 0].items()) + ".")
+        if start in league.season_notes:
+            notes.append(league.season_notes[start])
+        st.caption(" ".join(notes))
+    else:
+        part = standings.partial_table(team_view, season, variant)
+        if part is None:
+            st.info(f"Für die {variant} {season} gibt es noch keine Spiele.")
+        else:
+            league_standings(part, None)
+            explanation = {"Halbzeittabelle": "So stünde es, wenn jedes Spiel nach 45 Minuten vorbei wäre.",
+                           "Hinrunde": f"Die ersten {len(table) - 1} Spiele jedes Vereins.",
+                           "Rückrunde": f"Alle Spiele ab dem {len(table)}. jedes Vereins."}.get(variant, "")
+            st.caption(f"{notes[0]} {explanation} Ohne Punktabzüge.".replace("  ", " "))
+
+    show_chart, show_table = section("Saisonverlauf", "race")
+    course = standings.position_course(team_view, season, table)
+    if show_chart:
+        order = list(table.index)
+        height = 26 * len(order)
+        show(charts.title_race_chart(
+            course, {t: theme().visible(clubs.get(t).primary) for t in order}, {t: crest_url(t) for t in order},
+            {t: team_name(t) for t in order}, order[:3], relegation, theme(), height), height=height)
+    if show_table:
+        # How long every team was in which part of the table
+        spells = course.groupby("Team")["Pos"].agg(
+            First=lambda p: (p == 1).sum(), Down=lambda p: (p >= relegation).sum(), Best="min", Worst="max").reindex(table.index)
+        data_table(["Verein", "Platz 1", "Abstieg", "Plätze"], [
+            [club_cell(r.Index), f"{r.First}×", f"{r.Down}×", f"{r.Best}–{r.Worst}" if r.Best < r.Worst else f"{r.Best}"] for r in spells.itertuples()])
+    st.caption("Tabellenplatz nach jedem Spiel. " + ("Farbig sind die ersten drei; fahre über eine Linie, um einen anderen Verein hervorzuheben. "
+                                                      if show_chart else "Wie oft ein Verein vorn oder in der Abstiegszone stand, daneben beste und schlechteste Platzierung. ")
+               + "Bei Nachholspielen kann der Stand vom damaligen Spieltag abweichen. Punktabzüge zählen erst am Ende.")
+
+    luck = standings.luck_table(team_view, season)
+    if luck.empty:
+        return
+    show_chart, show_table = section("Glückstabelle", "luck")
+    if show_chart:
+        limit = max(luck["Diff"].abs().max(), 1)
+        rows = []
+        for r in luck.itertuples():
+            width = abs(r.Diff) / limit * 50
+            rows.append((crest(r.Team, 26), team_name(r.Team), 50 if r.Diff >= 0 else 50 - width, width,
+                         WIN if r.Diff >= 0 else LOSS, signed(r.Diff)))
+        bar_rows(rows)
+    if show_table:
+        data_table(["Verein", "Punkte", "Erwartet", "Differenz"], [
+            [club_cell(r.Team), r.Points, number(r.Expected, 1), signed(r.Diff)] for r in luck.itertuples()])
+    st.caption("Geholte Punkte minus die Punkte, die nach den Wettquoten zu erwarten waren. Grün: mehr als erwartet, rot: weniger. "
+               "Das kann Glück sein oder ein Team, das die Wettanbieter falsch eingeschätzt haben. Ohne Punktabzüge.")
+
+
+def season_forecast_tab(league, matches, tables):
+    """Chances for the title and relegation, from playing the rest of the season thousands of times."""
+    forecast = load_forecast(league.code, matches, VERSION)
+    if forecast is None:
+        st.info(f"Eine Prognose gibt es, sobald in der neuen Saison jeder Verein mindestens {simulation.MIN_PLAYED} Spiele hat. "
+                "Nach dem letzten Spieltag endet sie.")
+        return
+    table = tables[tables["Season"] == tables["Season"].max()].set_index("Team").reindex(forecast.index)
+    places = forecast.drop(columns="Points")
+    relegation = league.relegation_from(int(table["SeasonStart"].iloc[0]))
+    upper = league.promotion or 4
+    upper_name = "Aufstieg" if league.promotion else "Top 4"
+    chances = pd.DataFrame({"Title": places[1], "Upper": places.loc[:, :upper].sum(axis=1).clip(upper=1),
+                            "Down": places.loc[:, relegation:].sum(axis=1).clip(upper=1)})
+    # The title chances are shares of one whole and must add up to 100
+    title_percent = pd.Series(rounded_percentages(chances["Title"]), index=chances.index)
+    texts = {"Title": {t: chance(chances.loc[t, "Title"], title_percent[t]) for t in chances.index},
+             "Upper": {t: chance(p) for t, p in chances["Upper"].items()}, "Down": {t: chance(p) for t, p in chances["Down"].items()}}
+
+    favourite, endangered = chances["Title"].idxmax(), chances["Down"].idxmax()
+    figure_cards([
+        ("Titelfavorit", texts["Title"][favourite], team_name(favourite)),
+        ("Größte Abstiegssorgen", texts["Down"][endangered], team_name(endangered)),
+        ("Punkte am Ende", f"{forecast.loc[favourite, 'Points']:.0f}", f"im Schnitt für {team_name(favourite)}"),
+        ("Noch offen", f"{len(simulation.remaining_fixtures(matches[matches['Season'] == matches['Season'].max()]))}", "Spiele"),
+    ])
+
+    show_chart, show_table = section("Wer holt was?", "chances")
+    if show_chart:
+        groups = [("Title", "Meisterschaft"), ("Upper", "Direkter Aufstieg" if league.promotion else "Top 4"), ("Down", "Abstiegszone")]
+        left, right = st.columns(2, gap="medium")
+        # The upper end of the table on the left, the lower end on the right
+        for (key, label), column in zip(groups, (left, left, right)):
+            likely = chances[chances[key] >= 0.01].sort_values(key, ascending=False)
+            with column:
+                if key == "Upper":
+                    st.space("small")
+                column_title(label)
+                bar_rows([(crest(t, 26), team_name(t), None, p * 100, theme().visible(clubs.get(t).primary), texts[key][t])
+                          for t, p in likely[key].items()], narrow=True)
+    if show_table:
+        data_table(["Verein", "Meister", upper_name, "Abstieg"], [
+            [club_cell(t), texts["Title"][t], texts["Upper"][t], texts["Down"][t]] for t in forecast.index])
+    st.caption(f"Das Modell spielt alle restlichen Spiele {f'{simulation.RUNS:,}'.replace(',', '.')}-mal durch, auf Basis von Elo-Rating und Heimvorteil. "
+               + ("Aufgeführt sind Vereine ab 1 %. " if show_chart else "")
+               + f"Die Abstiegszone beginnt bei Platz {relegation}. {league.relegation_note} "
+               + ("Aufstieg über Play-offs oder Relegation ist nicht enthalten. " if league.promotion else "")
+               + "Im Test mit 202 früheren Saisons aller Ligen wurden Vereine mit 70 bis 80 % Titelchance in 75 % der Fälle Meister. "
+               "Verletzungen, Sperren und Transfers kennt das Modell nicht.")
+
+    show_chart, show_table = section("Wo landet wer?", "places")
+    if show_chart:
+        places_grid(league, places, relegation)
+    if show_table:
+        cumulated = places.cumsum(axis=1)
+        low, high = (cumulated >= 0.1).idxmax(axis=1), (cumulated >= 0.9).idxmax(axis=1)
+        data_table(["Verein", "Jetzt", "Am Ende", "Platz"], [
+            [club_cell(t), table.loc[t, "Pts"], f"{forecast.loc[t, 'Points']:.0f}",
+             f"{low[t]}." if low[t] == high[t] else f"{low[t]}–{high[t]}"] for t in forecast.index])
+    st.caption("Sortiert nach den erwarteten Punkten am Saisonende. "
+               + ("Je kräftiger ein Feld, desto wahrscheinlicher dieser Endplatz; die Zahlen (auf breiten Bildschirmen) sind Prozent, unter 1 % bleibt das Feld leer. "
+                  "Gepunktete Linie: Beginn der Abstiegszone. " if show_chart else "")
+               + ("Jetzt und am Ende: Punkte. Platz: In mindestens acht von zehn Durchläufen landet der Verein in diesem Bereich." if show_table else ""))
+
+
+def places_grid(league, places, relegation):
+    """Heat map of the chances for every final position."""
+    color = theme().visible(league.color)
+    count = places.shape[1]
+    highest = places.to_numpy().max()
+    cells = '<div></div>' + "".join(f'<div class="head">{place}</div>' for place in places.columns)
+    for team, row in places.iterrows():
+        cells += f'<div class="name">{crest(team, 22)}<span>{escape(team_name(team))}</span></div>'
+        for place, value, rounded in zip(places.columns, row, rounded_percentages(row)):
+            # Square root, so that small chances remain visible next to near certainties
+            strength = 100 * (value / highest) ** 0.5
+            ink = charts.ink_on(color) if strength > 60 else "var(--text)"
+            css = "cell zone" if place == relegation else "cell"
+            fill = f"background:color-mix(in srgb,{color} {strength:.0f}%,var(--control));color:{ink}"
+            cells += (f'<div class="{css}" title="{escape(team_name(team))}, Platz {place}: {chance(value, rounded)}" style="{fill}">'
+                      f'<b>{f"{rounded:.0f}" if rounded else ""}</b></div>')
+    st.html(f'<div class="places" style="grid-template-columns:minmax(26px,max-content) repeat({count},minmax(0,1fr))">{cells}</div>')
+
+
+def league_records_tab(league, team_view, tables):
+    show_chart, show_table = section("Ewige Tabelle", "alltime")
+    total = standings.all_time_table(tables)
+    if show_chart:
+        top = total.head(MAX_BARS)
+        bar_rows([(crest(t, 26), team_name(t), None, r["Pts"] / top["Pts"].max() * 100, theme().visible(clubs.get(t).primary),
+                   f"{r['Pts']:.0f}") for t, r in top.iterrows()])
+    if show_table:
+        data_table(["Verein", "Platz 1", "Punkte", "Pkt./Spiel"], [
+            [club_cell(r.Index, f"{r.Seasons} {'Saison' if r.Seasons == 1 else 'Saisons'}"), f"{r.Titles}×", r.Pts, number(r.PPG)] for r in total.itertuples()])
+    champions = total[total["Titles"] > 0].sort_values("Titles", ascending=False)["Titles"]
+    st.caption("Alle Punkte in dieser Liga seit 2005/06, nach der Drei-Punkte-Regel und mit Punktabzügen. "
+               + (f"Gezeigt sind die ersten {MAX_BARS} von {len(total)} Vereinen, alle stehen in der Tabelle. " if show_chart and len(total) > MAX_BARS else "")
+               + "Am häufigsten auf Platz 1: " + ", ".join(f"{team_name(t)} ({n})" for t, n in champions.head(3).items()) + ".")
+
+    show_chart, show_table = section("Rekordspiele", "league_records")
+    wins, goals = standings.biggest_matches(team_view)
+    if show_chart:
+        for column, label, group in zip(st.columns(2, gap="medium"), ("Höchste Siege", "Torreichste Spiele"), (wins, goals)):
+            with column:
+                column_title(label)
+                match_cards([(r.Team, f"{team_name(r.Team)} {'gegen' if r.IsHome else 'bei'} {team_name(r.Opponent)}",
+                              f"{r.Date:%d.%m.%Y}", f"{r.GoalsFor}:{r.GoalsAgainst}", "") for r in group.itertuples()])
+    if show_table:
+        data_table(["Spiel", "Datum", "Ergebnis"], [
+            [club_cell(r.Team, f"{'gegen' if r.IsHome else 'bei'} {team_name(r.Opponent)}"), f"{r.Date:%d.%m.%Y}", f"{r.GoalsFor}:{r.GoalsAgainst}"]
+            for group in (wins, goals) for r in group.itertuples()])
+    st.caption("Die eigenen Tore des zuerst genannten Vereins stehen vorn. Bei gleichen Werten zählt das jüngere Spiel.")
+
+    show_chart, show_table = section("Rekordserien", "league_streaks")
+    runs = load_league_streaks(team_view, VERSION)
+    if show_chart:
+        rows = ""
+        for r in runs.itertuples():
+            rows += (f'<div class="streak"><div><div class="name">{escape(r.Label)}</div>'
+                     f'<div class="note">{escape(team_name(r.Team))}, {r.From:%d.%m.%Y} bis {r.To:%d.%m.%Y}</div></div>'
+                     f'<div class="progress"><div class="track"><div style="width:{r.Current / r.Record * 100:.1f}%;background:{WIN if r.Good else LOSS}"></div></div>'
+                     f'<div class="note" style="margin-top:6px">{f"Aktuell: {escape(team_name(r.CurrentTeam))}, {r.Current}" if r.Current else "Aktuell keine Serie"}</div></div>'
+                     f'<div class="value">{r.Record}</div></div>')
+        st.html(f'<div style="padding:4px 20px;{CARD}">{rows}</div>')
+    if show_table:
+        data_table(["Serie", "Rekord", "Aktuell"], [
+            [f"<div><span>{escape(r.Label)}<small>{escape(team_name(r.Team))}, {r.From:%d.%m.%y}–{r.To:%d.%m.%y}</small></span></div>", r.Record,
+             f'{r.Current}<small>{escape(team_name(r.CurrentTeam)) if r.Current else ""}</small>'] for r in runs.itertuples()])
+    st.caption("Spiele in Folge. " + ("Der Balken zeigt, wie nah die längste laufende Serie am Rekord ist. " if show_chart else "")
+               + "Serien laufen über die Sommerpause weiter, aber nicht über Saisons in einer anderen Liga.")
+
+    extremes = standings.record_seasons(tables)
+    if extremes:
+        show_chart, show_table = section("Rekordsaisons", "league_seasons")
+        if show_chart:
+            for side, column in enumerate(st.columns(2, gap="medium")):
+                with column:
+                    match_cards([(row["Team"], label, f"{team_name(row['Team'])}, {row['Season']}", value, unit)
+                                 for label, row, value, unit in extremes[side::2]])
+        if show_table:
+            data_table(["Rekord", "Saison", "Wert"], [
+                [f"<div>{crest(row['Team'], 28)}<span>{escape(label)}<small>{escape(team_name(row['Team']))}</small></span></div>",
+                 row["Season"], value] for label, row, value, _ in extremes])
+        st.caption("Nur vollständig gespielte Saisons seit 2005/06, Punktabzüge sind berücksichtigt. Bei gleichen Werten zählt die jüngste Saison.")
+
+    wins, _ = dna.surprises(team_view)
+    if not wins.empty:
+        show_chart, show_table = section("Größte Sensationen", "league_surprises")
+        if show_chart:
+            match_cards([(r.Team, f"{team_name(r.Team)} {'gegen' if r.IsHome else 'bei'} {team_name(r.Opponent)}",
+                          f"{r.Date:%d.%m.%Y}. Wahrscheinlichkeit: {number(r.Prob * 100, 1)} %", f"{r.GoalsFor}:{r.GoalsAgainst}", "")
+                         for r in wins.itertuples()])
+        if show_table:
+            data_table(["Sieger", "Ergebnis", "Wahrsch."], [
+                [club_cell(r.Team, f"{'gegen' if r.IsHome else 'bei'} {team_name(r.Opponent)}, {r.Date:%d.%m.%Y}"),
+                 f"{r.GoalsFor}:{r.GoalsAgainst}", f"{number(r.Prob * 100, 1)} %"] for r in wins.itertuples()])
+        st.caption("Siege, die nach den Wettquoten vor dem Spiel am unwahrscheinlichsten waren.")
+
+
+def trends_tab(league, matches):
+    """How the league has changed since the first season."""
+    with st.container(width=320):
+        name = st.selectbox("Kennzahl", list(standings.TRENDS), key="trend", filter_mode=None, bind="query-params", persist_state="session")
+    values = standings.trend(matches, name).dropna()
+    if len(values) < 2:
+        st.info("Dafür gibt es in dieser Liga zu wenige Daten.")
+        return
+    _, is_share, note = standings.TRENDS[name]
+    unit, digits = (" %", 1) if is_share else ("", 2)
+    highest, lowest = values.idxmax(), values.idxmin()
+    figure_cards([
+        ("Aktuell", number(values.iloc[-1], digits) + unit, f"Saison {values.index[-1]}"),
+        ("Durchschnitt", number(values.mean(), digits) + unit, f"{len(values)} Saisons"),
+        ("Höchstwert", number(values[highest], digits) + unit, highest),
+        ("Tiefstwert", number(values[lowest], digits) + unit, lowest),
+    ])
+    show_chart, show_table = section("Entwicklung", "trend")
+    if show_chart:
+        show(charts.trend_chart(values, theme().visible(league.color), unit, theme()), height=360)
+    if show_table:
+        data_table(["Saison", name], [[season, number(value, digits) + unit] for season, value in values[::-1].items()])
+    notes = [f"{note}."]
+    if show_chart:
+        notes.append("Gepunktete Linie: Durchschnitt aller Saisons. Die Achse beginnt nicht bei null.")
+    if values.index[0] != matches["Season"].min():
+        notes.append(f"Daten gibt es erst ab {values.index[0]}.")
+    notes.append("Die letzte Saison läuft eventuell noch.")
     st.caption(" ".join(notes))
+
+
+def comparison_tab(league):
+    """The league next to all others."""
+    profiles = load_comparison(VERSION)
+    if league.code not in profiles.index or len(profiles) < 2:
+        st.info("Für den Vergleich fehlen Daten. Versuche es später noch einmal.")
+        return
+    color = theme().visible(league.color)
+    last = data.current_season_start() - 1
+    period = f"Abgeschlossene Saisons {data.season_label(last - COMPARED_SEASONS + 1)} bis {data.season_label(last)}"
+    show_chart, show_table = section("Liga-DNA", "league_dna")
+    rows, cells = "", []
+    for name, note, unit, digits in standings.COMPARISON:
+        values = profiles[name].dropna()
+        if league.code not in values.index or values.min() == values.max():
+            continue
+        own = values[league.code]
+        shares = (values - values.min()) / (values.max() - values.min()) * 100
+        rank = int(values.rank(ascending=False, method="min")[league.code])
+        text = number(own, digits) + unit
+        dots = "".join(f'<i style="left:{share:.1f}%" title="{escape(LEAGUES[code].name)}: {number(values[code], digits)}{unit}"></i>'
+                       for code, share in shares.drop(league.code).items())
+        rows += (f'<div class="trait"><div><div class="name">{escape(name)}</div><div class="note">{escape(note)}</div></div>'
+                 f'<div class="strip">{dots}<i class="club" style="left:{shares[league.code]:.1f}%;background:{color}"></i></div>'
+                 f'<div class="value">{text}</div><div class="rank">Rang {rank} von {len(values)}</div></div>')
+        cells.append([f"<div><span>{escape(name)}</span></div>", text, number(values.median(), digits) + unit, f"{rank}/{len(values)}"])
+    if show_chart:
+        st.html(f'<div style="padding:4px 20px;{CARD}">{rows}</div>')
+    if show_table:
+        data_table(["Merkmal", "Wert", "Mitte", "Rang"], cells)
+    st.caption(f"{period}. Jeder Punkt ist eine der {len(profiles)} Ligen; je weiter rechts, desto höher der Wert. Rang 1 heißt höchster Wert.")
+
+    show_chart, show_table = section("Rangliste der Ligen", "league_ranking")
+    details = {name: (note, unit, digits) for name, note, unit, digits in standings.COMPARISON}
+    with st.container(width=320):
+        name = st.selectbox("Kennzahl", list(details), key="compare", filter_mode=None, bind="query-params", persist_state="session")
+    note, unit, digits = details[name]
+    values = profiles[name].dropna().sort_values(ascending=False)
+    if show_chart:
+        bar_rows([(f'<img src="{escape(theme().logo(LEAGUES[code]))}" alt="" style="width:28px;height:28px;object-fit:contain;flex:none">',
+                   LEAGUES[code].name, None, value / values.max() * 100, color if code == league.code else "color-mix(in srgb,var(--text-faint) 45%,var(--card))",
+                   number(value, digits) + unit) for code, value in values.items()])
+    if show_table:
+        data_table(["Liga", name], [[f"<div><span>{escape(LEAGUES[code].name)}<small>{LEAGUES[code].country}</small></span></div>",
+                                     number(value, digits) + unit] for code, value in values.items()])
+    missing = [other.name for code, other in LEAGUES.items() if code not in values.index]
+    st.caption(f"{note}. {period}." + (f" Ohne Daten: {', '.join(missing)}." if missing else ""))
 
 
 def league_home_advantage_tab(league, matches):
@@ -1106,11 +1531,19 @@ def main():
 
     if view == "Liga":
         page_header(league.name, league_logo(league), league.color)
-        league_standings, home_advantage = st.tabs(["Tabelle", "Heimvorteil"])
-        with league_standings:
-            standings_tab(league, matches, tables, seasons)
-        with home_advantage:
-            league_home_advantage_tab(league, matches)
+        pages = {
+            "Tabelle": lambda: standings_tab(league, matches, team_view, tables, seasons),
+            "Prognose": lambda: season_forecast_tab(league, matches, tables),
+            "Rekorde": lambda: league_records_tab(league, team_view, tables),
+            "Heimvorteil": lambda: league_home_advantage_tab(league, matches),
+            "Entwicklung": lambda: trends_tab(league, matches),
+            "Ligavergleich": lambda: comparison_tab(league),
+        }
+        # Only the open tab is computed; the comparison alone needs the data of all leagues
+        for tab, page in zip(st.tabs(list(pages), key="page", bind="query-params"), pages.values()):
+            if tab.open:
+                with tab:
+                    page()
         share(club=None, against=None)
         return
 
@@ -1118,7 +1551,7 @@ def main():
     overview, venues, traits, record, forecast, custom = st.tabs(
         ["Übersicht", "Heim & auswärts", "DNA", "Rekorde", "Prognose", "Baukasten"], key="tab", bind="query-params")
     with overview:
-        overview_tab(league, team_view, tables, team)
+        overview_tab(league, matches, team_view, tables, team)
     with venues:
         venue_tab(team_view, team, seasons)
     with traits:

@@ -47,7 +47,7 @@ Wikipedia.
 **Once a season**, after all leagues have finished:
 
 1. `uv run python scripts/build_tables.py` to rebuild the official tables
-2. In `src/anstoss/leagues.py`: check the relegation places and update `deductions` for the running season.
+2. In `src/anstoss/leagues.py`: check the relegation and promotion places and update `deductions` for the running season.
    Deductions are not part of the match data, so new ones have to be added there by hand.
 3. Add promoted clubs that are new to the data to `src/anstoss/reference/clubs.csv`
    (`crest_dark` is only needed if the crest is hard to see on a dark page)
@@ -70,7 +70,8 @@ Run `/Applications/Python 3.13/Install Certificates.command` once.
 ## Structure
 
 ```
-app.py             Streamlit dashboard: club view (overview, home/away, DNA, records, forecast, builder) and league view
+app.py             Streamlit dashboard: club view (overview, home/away, DNA, records, forecast, builder) and
+                   league view (table, season forecast, records, home advantage, trends, comparison of all leagues)
 static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures),
                    Iosevka Charon Mono (numbers in tables), all SIL OFL
 data/raw/          original CSVs (never edit by hand)
@@ -92,9 +93,12 @@ src/anstoss/
   picker.py        searchable dialog for choosing clubs, leagues and seasons
   plotting.py      consistent plot style
   records.py       record matches, streaks and scorelines of a club
+  simulation.py    season forecast: plays the remaining matches many times
+  standings.py     partial tables, course of a season, all-time table, league records, trends, league comparison
   theme.py         light and dark colours of the dashboard
   reference/       clubs.csv and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones
+                   backtest_simulation.py: checks the season forecast against past seasons
                    build_number_font.py: builds the small number font for tables
 tests/             small tests for the feature logic
 reports/figures/   exported charts (club charts carry the team name in the file name)
@@ -108,6 +112,13 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - Promoted teams start at an Elo of 1450 instead of 1500.
 - Seasons in which the club did not play in the chosen league are missing from the club charts.
 - **Expected points** come from the Bet365 odds before the match, scaled so that the three outcomes add up to 100 %.
+- **Season forecast:** 10,000 runs of all remaining matches. Goals are Poisson distributed and depend on Elo and venue;
+  every run shifts the ratings at random, because Elo is only an estimate and strength changes during a season.
+  Recent form is left out, it says little about matches months away. Backtest on 202 seasons from 2010/11 on
+  (`scripts/backtest_simulation.py`): clubs given a 70 to 80 % chance of the title won it in 75 % of the cases. After
+  40 % of the matches the final points are off by 5.9 on average, simple extrapolation by 7.4. The 75 % is also quoted
+  in the app, so update it there when the model changes.
+- **League tabs are lazy:** only the open tab is computed, because the comparison needs the data of all leagues.
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
   or parameter breaks links that were saved before.
 - **Language:** code, comments and documentation are in English. User-facing text (chart labels, printed output,

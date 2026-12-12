@@ -245,3 +245,91 @@ def custom_chart(groups: pd.DataFrame, horizontal: bool, color: str, unit: str, 
     bars = base.mark_bar(color=color, cornerRadiusEnd=4).encode(
         x=x, y=alt.Y("Value:Q", title=None, axis=value_axis), opacity=opacity)
     return alt.layer(bars, base.mark_tick(width=alt.RelativeBandSize(0.9), **tick).encode(x=x, y="League:Q"))
+
+
+def title_race_chart(course: pd.DataFrame, colors: dict[str, str], crests: dict[str, str], names: dict[str, str],
+                     leaders: list[str], relegation: int, theme: Theme, height: int):
+    """Position of every team after each match, with the crests at the end. The leaders stand out."""
+    teams = len(names)
+    matches = int(course["Match"].max())
+    df = course.assign(Name=course["Team"].map(names))
+    x = alt.X("Match:Q", title=None, scale=alt.Scale(domain=[1, max(matches, 2)], nice=False),
+              axis=alt.Axis(grid=False, values=[1, *range(5, matches + 1, 5)], format="d"))
+    y = alt.Y("Pos:Q", title=None, scale=alt.Scale(domain=[0.5, teams + 0.5], reverse=True, nice=False, zero=False),
+              axis=alt.Axis(values=[1, *range(5, teams + 1, 5)], labelExpr="datum.value + '.'"))
+    color = alt.Color("Name:N", legend=None, scale=alt.Scale(domain=[names[t] for t in colors], range=list(colors.values())))
+    tooltip = [alt.Tooltip("Name:N", title="Verein"), alt.Tooltip("Match:Q", title="Spiele"),
+               alt.Tooltip("Pos:Q", title="Platz"), alt.Tooltip("Points:Q", title="Punkte")]
+    hovered = alt.selection_point(on="pointerover", clear="pointerout", fields=["Name"], empty=False)
+    base = alt.Chart(df).encode(x=x, y=y, detail="Name:N", tooltip=tooltip)
+    leading = alt.FieldOneOfPredicate("Name", [names[t] for t in leaders])
+    lines = base.mark_line(strokeCap="round", strokeJoin="round").encode(
+        color=alt.condition(hovered | leading, color, alt.value(theme.text_faint)),
+        opacity=alt.condition(hovered | leading, alt.value(1), alt.value(0.3)),
+        strokeWidth=alt.condition(hovered | leading, alt.value(4), alt.value(2)))
+    # The wide invisible line makes the thin one easy to hit with the pointer
+    target = base.mark_line(strokeWidth=14, opacity=0).add_params(hovered)
+    threshold = alt.Chart(pd.DataFrame({"Pos": [relegation - 0.5]})).mark_rule(
+        color=LOSS, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round").encode(y=y)
+    ends = df[df["Match"] == matches].assign(Crest=lambda d: d["Team"].map(crests))
+    size = min(22, height / teams - 2)
+    end = alt.Chart(ends).mark_image(width=size, height=size, xOffset=size / 2 + 8, clip=False).encode(
+        x=x, y=y, url="Crest:N", tooltip=tooltip)
+    return alt.layer(threshold, lines, target, end)
+
+
+def trend_chart(values: pd.Series, color: str, unit: str, theme: Theme):
+    """One figure per season as a smooth line, with its value at the latest season."""
+    seasons = list(values.index)
+    digits = ".1f" if unit else ".2f"
+    df = pd.DataFrame({"Season": seasons, "Value": values.to_numpy(), "Point": needs_point(values).to_numpy()})
+    low, high = values.min(), values.max()
+    room = (high - low) * 0.25 or 1
+    y_options = {"title": None, "scale": alt.Scale(domain=[max(low - room, 0), high + room], nice=True, zero=False),
+                 "axis": alt.Axis(tickCount=4, labelExpr=f"format(datum.value, '~g') + '{unit}'")}
+    base = alt.Chart(df).encode(x=alt.X("Season:N", title=None, sort=None, axis=season_axis(seasons)))
+    y = alt.Y("Value:Q", **y_options)
+    tooltip = [alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Value:Q", title="Wert", format=digits)]
+    points = base.transform_filter("datum.Point")
+    average = alt.Chart(pd.DataFrame({"Value": [values.mean()]})).mark_rule(
+        color=theme.text_faint, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round").encode(y=y)
+    return alt.layer(average, _line(base, y, color), _points(points, y, color, theme),
+                     _hover(base, {"Value": color}, y_options, tooltip, theme))
+
+
+def season_course_chart(course: pd.DataFrame, teams: int, relegation: int, color: str, theme: Theme):
+    """One club's position after every match of a season; the latest one carries a badge."""
+    matches = int(course["Match"].max())
+    df = course.assign(Last=course["Match"] == matches)
+    x = alt.X("Match:Q", title=None, scale=alt.Scale(domain=[0.5, max(matches, 5) + 0.5], nice=False),
+              axis=alt.Axis(grid=False, values=[1, *range(5, matches + 1, 5)], format="d"))
+    y_options = {"title": None, "scale": alt.Scale(domain=[0, teams + 1], reverse=True, nice=False, zero=False),
+                 "axis": alt.Axis(values=[1, round(teams / 3), round(teams * 2 / 3), teams], labelExpr="datum.value + '.'")}
+    y = alt.Y("Pos:Q", **y_options)
+    tooltip = [alt.Tooltip("Match:Q", title="Spiele"), alt.Tooltip("Pos:Q", title="Platz"), alt.Tooltip("Points:Q", title="Punkte")]
+    base = alt.Chart(df).encode(x=x)
+    threshold = alt.Chart(pd.DataFrame({"Pos": [relegation - 0.5]})).mark_rule(
+        color=LOSS, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round").encode(y=y)
+    last = base.transform_filter("datum.Last").encode(y=y, tooltip=tooltip)
+    return alt.layer(
+        threshold, _line(base, y, color), _hover(base, {"Pos": color}, y_options, tooltip, theme),
+        last.mark_point(size=620, filled=True, color=color, stroke=theme.background, strokeWidth=3, opacity=1),
+        last.mark_text(fontSize=17, font="Barlow Condensed", fontWeight=600, color=ink_on(color), baseline="middle",
+                       dy=1).encode(text=alt.Text("Pos:Q", format="d")))
+
+
+def elo_chart(course: pd.DataFrame, color: str, theme: Theme):
+    """Elo rating over the years. `course` needs Date, Elo and Stint; years in another league are gaps."""
+    y = alt.Y("Elo:Q", title=None, scale=alt.Scale(zero=False, nice=True, padding=12), axis=alt.Axis(tickCount=5, format="d"))
+    x = alt.X("Date:T", title=None, axis=alt.Axis(grid=False, format="%Y", tickCount=6, labelOverlap=True))
+    tooltip = [alt.Tooltip("Date:T", title="Datum", format="%d.%m.%Y"), alt.Tooltip("Elo:Q", title="Elo", format=".0f")]
+    base = alt.Chart(course).encode(x=x, y=y)
+    nearest = alt.selection_point(nearest=True, on="pointerover", clear="pointerout", encodings=["x"], empty=False)
+    hover = base.mark_point(size=90, filled=True, color=color, stroke=theme.background, strokeWidth=2).encode(
+        tooltip=tooltip, opacity=alt.condition(nearest, alt.value(1), alt.value(0))).add_params(nearest)
+    average = alt.Chart(pd.DataFrame({"Elo": [1500]})).mark_rule(
+        color=theme.text_faint, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round").encode(y=y)
+    line = base.mark_line(color=color, strokeWidth=2.5, strokeJoin="round").encode(detail="Stint:N")
+    latest = alt.Chart(course.tail(1)).mark_point(
+        size=150, filled=True, color=color, stroke=theme.background, strokeWidth=3, opacity=1).encode(x=x, y=y)
+    return alt.layer(average, line, hover, latest)

@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import pytest
 
-from anstoss import builder, charts, clubs, data, dna, features, labels, leagues, model, records, theme
+from anstoss import builder, charts, clubs, data, dna, features, labels, leagues, model, records, simulation, standings, theme
 
 
 @pytest.fixture
@@ -263,3 +263,81 @@ def test_scorelines_count_every_match_once(matches):
     scores = records.scorelines(view, "Mainz")
     assert scores["Count"].sum() == 5 and scores["League"].sum() == len(view)
     assert len(scores) == (records.GRID_GOALS + 1) ** 2
+
+
+def _round_robin(teams):
+    """Complete double round robin in which the team listed first always wins 1:0."""
+    rows = [(home, away, int(teams.index(home) < teams.index(away)), int(teams.index(home) > teams.index(away)))
+            for home in teams for away in teams if home != away]
+    df = pd.DataFrame(rows, columns=["HomeTeam", "AwayTeam", "FTHG", "FTAG"])
+    df["FTR"] = ["H" if h > a else "A" for h, a in zip(df["FTHG"], df["FTAG"])]
+    df["Date"] = pd.date_range("2024-08-01", periods=len(df), freq="D")
+    return df.assign(SeasonStart=2024, Season="2024/25", MatchId=df.index)
+
+
+GOALS = simulation.GoalModel(home=(0.4, 0.0015), away=(0.2, -0.0015))
+
+
+def test_simulation_chances_add_up_and_favour_the_strong():
+    season = _round_robin(list("ABCDEF")).head(12)
+    ratings = dict(zip("ABCDEF", (1700, 1600, 1500, 1500, 1400, 1300)))
+    table = simulation.simulate_season(season, ratings, GOALS, runs=500)
+    places = table.drop(columns="Points")
+    assert places.sum(axis=1).round(9).eq(1).all() and places.sum(axis=0).round(9).eq(1).all()
+    assert places[1].idxmax() == "A" and places[6].idxmax() == "F"
+
+
+def test_simulation_of_a_finished_season_returns_its_table():
+    season = _round_robin(list("ABCD"))
+    assert simulation.remaining_fixtures(season) == [] and not simulation.can_simulate(season)
+    table = simulation.simulate_season(season, dict.fromkeys("ABCD", 1500), GOALS, runs=10)
+    assert [table.loc[team, place] for place, team in enumerate("ABCD", 1)] == [1, 1, 1, 1]
+
+
+def test_simulation_applies_deductions_and_head_to_head():
+    season = _round_robin(list("ABCD"))
+    # A drops from 18 to 12 points, level with B, but won both duels
+    league = leagues.League("X", "X", "X", "#000000", "", {2005: 4}, head_to_head=True, deductions={(2024, "A"): 6})
+    table = simulation.simulate_season(season, dict.fromkeys("ABCD", 1500), GOALS, league, runs=10)
+    assert table.loc["A", "Points"] == 12 and table.loc["A", 1] == 1
+
+
+def test_partial_tables_split_the_season():
+    view = features.to_team_view(_round_robin(list("ABCD")).assign(HTHG=0, HTAG=0))
+    full = features.league_table(view, "2024/25")
+    for first, second in (("Heimtabelle", "Auswärtstabelle"), ("Hinrunde", "Rückrunde")):
+        parts = [standings.partial_table(view, "2024/25", name) for name in (first, second)]
+        assert (parts[0]["Pts"] + parts[1]["Pts"]).reindex(full.index).equals(full["Pts"])
+    assert (standings.partial_table(view, "2024/25", "Halbzeittabelle")["D"] == 6).all()
+
+
+def test_position_course_ends_with_the_table():
+    view = features.to_team_view(_round_robin(list("ABCD")))
+    table = features.league_table(view, "2024/25")
+    course = standings.position_course(view, "2024/25", table)
+    last = course[course["Match"] == 6].set_index("Team")
+    assert last["Pos"].to_dict() == table["Pos"].to_dict() and last["Points"].to_dict() == table["Pts"].to_dict()
+    assert (course.groupby("Match")["Pos"].apply(sorted).map(tuple) == (1, 2, 3, 4)).all()
+
+
+def test_all_time_table_and_record_seasons():
+    tables = features.season_tables(features.to_team_view(_round_robin(list("ABCD")))).assign(Finished=True)
+    total = standings.all_time_table(tables)
+    assert total.loc["A", ["Titles", "Seasons", "Pts"]].tolist() == [1, 1, 18]
+    records_by_label = {label: (row["Team"], value) for label, row, value, _ in standings.record_seasons(tables)}
+    assert records_by_label["Größter Vorsprung"] == ("A", "6")
+    assert records_by_label["Punktbester Letzter"] == ("D", "0")
+
+
+def test_trend_needs_data():
+    season = _round_robin(list("ABCD"))
+    assert standings.trend(season, "Tore").tolist() == [1.0]
+    assert standings.trend(season, "Gelbe Karten").isna().all()
+    assert standings.trend(season, "Favoritensiege").isna().all()
+
+
+def test_elo_course_ends_with_the_current_rating(matches):
+    elo = features.compute_elo(matches)
+    course = features.elo_course(matches, elo, "Mainz")
+    assert len(course) == 6 and course["Elo"].iloc[0] == 1500
+    assert course["Elo"].iloc[-1] == elo.attrs["final_ratings"]["Mainz"]

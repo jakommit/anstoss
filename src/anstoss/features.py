@@ -185,6 +185,20 @@ def compute_elo(
     return out
 
 
+def elo_course(matches: pd.DataFrame, elo: pd.DataFrame, team: str) -> pd.DataFrame:
+    """A team's rating before every match plus its current one, with the columns Date, Elo and Stint.
+
+    A new stint starts whenever the team returns from another league.
+    """
+    rated = matches.merge(elo, on="MatchId")
+    home = rated["HomeTeam"] == team
+    own = rated[home | (rated["AwayTeam"] == team)]
+    course = pd.DataFrame({"Date": own["Date"], "Elo": own["HomeElo"].where(home, own["AwayElo"]),
+                           "Stint": (own["SeasonStart"].astype(int).diff() > 1).cumsum()})
+    after = course.tail(1).assign(Date=course["Date"].iloc[-1] + pd.Timedelta(days=1), Elo=elo.attrs["final_ratings"][team])
+    return pd.concat([course, after], ignore_index=True)
+
+
 def build_match_features(matches: pd.DataFrame, window: int = 5) -> pd.DataFrame:
     """One row per match with features for home and away team, plus the target FTR."""
     form = add_rolling_form(to_team_view(matches), window=window)

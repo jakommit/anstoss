@@ -10,7 +10,7 @@ import streamlit as st
 
 from anstoss import charts, clubs, config, data, features, labels, model
 from anstoss.labels import team_name
-from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT, TEXT_SECONDARY, WIN
+from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT, TEXT_SECONDARY, WIN, WIN_LIGHT
 
 HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
 FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
@@ -34,7 +34,20 @@ PAGE_STYLE = """<style>
 .stMain [data-testid="stExpander"] summary:hover { color: #191919; }
 .stMain [data-testid="stExpanderDetails"] { padding-left: 0; padding-right: 0; }
 
+/* League table */
+.standings { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.standings th, .standings td { border: none; border-top: 1px solid #e6e6e6; padding: 10px 8px; text-align: right; }
+.standings th { border-top: none; color: #666; font-weight: 400; font-size: .85rem; }
+.standings .pos { width: 2rem; color: #666; }
+.standings .team { text-align: left; font-weight: 600; }
+.standings .team div { display: flex; align-items: center; gap: 12px; }
+.standings .points { font-family: Barlow Condensed, sans-serif; font-weight: 600; font-size: 1.35rem; }
+.standings th.points { font: inherit; font-size: .85rem; }
+.standings .relegation td { border-top: 2px dotted #e8474c; }
+
 @media (max-width: 640px) {
+  .standings .wide { display: none; }
+  .standings th, .standings td { padding: 10px 4px; }
   .stMain [data-testid="stHeading"] { margin-top: 3rem; }
   .stMain [role="tabpanel"] { padding-top: 1.5rem; }
 }
@@ -42,6 +55,7 @@ PAGE_STYLE = """<style>
 MATCHES_PER_SEASON = 34
 MIN_MEETINGS = 10
 TOP_OPPONENTS = 5
+RELEGATION_FROM = 16
 GERMAN_NUMBERS = {"number": {"decimal": ",", "thousands": ".", "grouping": [3], "currency": ["", " €"]}}
 
 
@@ -76,10 +90,10 @@ def number(value, digits=2):
     return f"{value:.{digits}f}".replace(".", ",")
 
 
-def signed(value):
-    """One decimal with an explicit sign, e.g. +0,4 or −0,6."""
-    text = number(abs(value), 1)
-    return text if text == "0,0" else ("+" if value > 0 else "−") + text
+def signed(value, digits=1):
+    """Number with an explicit sign, e.g. +0,4 or −0,6; no sign if it rounds to zero."""
+    text = number(abs(value), digits)
+    return text if not text.strip("0,") else ("+" if value > 0 else "−") + text
 
 
 def percent(value):
@@ -106,13 +120,19 @@ def club_header(team):
     )
 
 
-def fixture_header(home, away):
-    def side(team):
+def league_header():
+    st.html('<div style="display:flex;align-items:center;min-height:80px;padding-bottom:16px">'
+            f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15;{HEADING_FONT}">Bundesliga</h1></div>'
+            f'<div style="height:5px;border-radius:3px;background:{TEXT}"></div>')
+
+
+def fixture_header(team, opponent, venue):
+    def side(name):
         return ('<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;'
                 'text-align:center;font-weight:600;font-size:1.1rem">'
-                f'{crest(team, 88)}<span>{escape(team_name(team))}</span></div>')
+                f'{crest(name, 88)}<span>{escape(team_name(name))}</span></div>')
     st.html('<div style="display:flex;align-items:center;padding:48px 0 32px">'
-            f'{side(home)}<span style="color:{TEXT_SECONDARY}">gegen</span>{side(away)}</div>')
+            f'{side(team)}<span style="color:{TEXT_SECONDARY}">{escape(venue)}</span>{side(opponent)}</div>')
 
 
 def probability_bar(segments):
@@ -139,13 +159,13 @@ def figure_cards(figures):
         for label, value, note in figures) + '</div>')
 
 
-def team_comparison(home, away, rows):
-    """Two teams side by side. Rows are (label, note, home value, away value, home minus away)."""
+def team_comparison(team, opponent, rows):
+    """Two teams side by side. Rows are (label, note, team value, opponent value, team minus opponent)."""
     grid = "display:grid;grid-template-columns:1fr minmax(120px,1.2fr) 1fr;align-items:center;text-align:center;gap:12px"
 
-    def head(team):
+    def head(name):
         return ('<div style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;'
-                f'font-weight:600;line-height:1.2">{crest(team, 28)}<span>{escape(team_name(team))}</span></div>')
+                f'font-weight:600;line-height:1.2">{crest(name, 28)}<span>{escape(team_name(name))}</span></div>')
 
     def value(text, leads):
         # The weaker value steps back in grey; equal values both stay dark
@@ -153,13 +173,36 @@ def team_comparison(home, away, rows):
                 f'{escape(text)}</div>')
 
     body = "".join(
-        f'<div style="{grid};padding:22px 0;border-top:1px solid {GRID}">{value(home_text, diff >= 0)}'
+        f'<div style="{grid};padding:22px 0;border-top:1px solid {GRID}">{value(team_text, diff >= 0)}'
         f'<div><div style="font-weight:600">{escape(label)}</div>'
         f'<div style="font-size:.85rem;color:{TEXT_SECONDARY}">{escape(note)}</div></div>'
-        f'{value(away_text, diff <= 0)}</div>'
-        for label, note, home_text, away_text, diff in rows)
+        f'{value(opponent_text, diff <= 0)}</div>'
+        for label, note, team_text, opponent_text, diff in rows)
     st.html(f'<div style="padding:4px 20px;{CARD}"><div style="{grid};padding:18px 0">'
-            f'{head(home)}<span></span>{head(away)}</div>{body}</div>')
+            f'{head(team)}<span></span>{head(opponent)}</div>{body}</div>')
+
+
+def standings(league_table):
+    """League table with crests. Less important columns are hidden on small screens."""
+    columns = [("Sp.", "Played", ""), ("S", "W", "wide"), ("U", "D", "wide"), ("N", "L", "wide"),
+               ("Tore", None, "wide"), ("Diff.", "GD", ""), ("Pkt.", "Pts", "points")]
+    head = "".join(f'<th class="{css}">{label}</th>' for label, _, css in columns)
+    body = ""
+    for team, row in league_table.iterrows():
+        cells = ""
+        for _, column, css in columns:
+            if column is None:
+                text = f"{row['GF']}:{row['GA']}"
+            elif column == "GD":
+                text = signed(row["GD"], 0)
+            else:
+                text = row[column]
+            cells += f'<td class="{css}">{text}</td>'
+        zone = ' class="relegation"' if row["Pos"] == RELEGATION_FROM else ""
+        body += (f'<tr{zone}><td class="pos">{row["Pos"]}</td><td class="team"><div>{crest(team, 28)}'
+                 f'<span>{escape(team_name(team))}</span></div></td>{cells}</tr>')
+    st.html(f'<div style="padding:8px 20px;{CARD}"><table class="standings"><thead><tr><th></th><th></th>{head}</tr>'
+            f'</thead><tbody>{body}</tbody></table></div>')
 
 
 def opponent_cards(opponents):
@@ -205,8 +248,7 @@ def table(df, label="Als Tabelle anzeigen", **kwargs):
         st.dataframe(df, **kwargs)
 
 
-def club_tab(team_view, team, seasons):
-    club = clubs.get(team)
+def overview_tab(team_view, team, seasons):
     games = team_view[team_view["Team"] == team]
     positions = load_positions(team_view, team)
     latest = positions.iloc[-1]
@@ -222,18 +264,11 @@ def club_tab(team_view, team, seasons):
     figure_cards(figures)
 
     st.subheader("Tabellenplatz je Saison")
-    show(charts.position_chart(positions, seasons, best["Season"] if best is not None else None, club.primary))
+    show(charts.position_chart(positions, seasons, best["Season"] if best is not None else None, clubs.get(team).primary))
     st.caption("Markiert sind die beste und die letzte Saison. "
                "Abstiegszone: Plätze 16 bis 18, seit 2008/09 mit Relegation für Platz 16. "
                "Lücken: Saisons außerhalb der 1. Liga.")
     table(labels.localize(positions), hide_index=True)
-
-    st.subheader("Punkte pro Spiel: Heim und auswärts")
-    ppg = games.groupby(["Season", "IsHome"])["Points"].mean().unstack().reindex(seasons)
-    ppg = ppg.rename(columns={True: "Heim", False: "Auswärts"})[["Heim", "Auswärts"]]
-    ppg.columns.name = None
-    show(charts.points_chart(ppg, club))
-    table(ppg.dropna(how="all").round(2).rename_axis("Saison"))
 
     opponents = games.groupby("Opponent").agg(
         Played=("Points", "size"),
@@ -264,14 +299,90 @@ def club_tab(team_view, team, seasons):
     table(labels.localize(everyone), label=f"Alle {len(opponents)} Gegner als Tabelle")
 
 
-def home_advantage_tab(matches):
+def venue_tab(team_view, team, seasons):
+    """How the club does at home compared to away, with the league as a yardstick."""
+    games = team_view[team_view["Team"] == team]
+    venues = {"Zu Hause": games[games["IsHome"]], "Auswärts": games[~games["IsHome"]]}
+    home_ppg, away_ppg = (g["Points"].mean() for g in venues.values())
+    league = team_view.groupby("IsHome")["Points"].mean()
+    figure_cards([
+        ("Zu Hause", number(home_ppg), "Punkte pro Spiel"),
+        ("Auswärts", number(away_ppg), "Punkte pro Spiel"),
+        ("Heimvorteil", signed(home_ppg - away_ppg, 2), "Heim minus auswärts"),
+        ("Liga-Schnitt", signed(league[True] - league[False], 2), "Heimvorteil aller Vereine"),
+    ])
+
+    # Away wins get the lighter green, as everywhere in the app
+    for column, (name, subset), win_color in zip(st.columns(2, gap="large"), venues.items(), (WIN, WIN_LIGHT)):
+        shares = subset["Result"].value_counts(normalize=True)
+        with column:
+            st.subheader(name)
+            probability_bar([("Siege", shares.get("W", 0), win_color), ("Remis", shares.get("D", 0), DRAW),
+                             ("Niederlagen", shares.get("L", 0), LOSS)])
+            st.caption(f"{len(subset)} Spiele seit 2005/06")
+
+    st.subheader("Punkte pro Spiel je Saison")
+    ppg = games.groupby(["Season", "IsHome"])["Points"].mean().unstack().reindex(seasons)
+    ppg = ppg.rename(columns={True: "Heim", False: "Auswärts"})[["Heim", "Auswärts"]]
+    ppg.columns.name = None
+    show(charts.points_chart(ppg, clubs.get(team)))
+    table(ppg.dropna(how="all").round(2).rename_axis("Saison"))
+
+
+def forecast_tab(matches, team_view, team):
+    current = sorted(data.list_teams(matches, season_start=matches["SeasonStart"].max()), key=team_name)
+    if team not in current:
+        st.info(f"{team_name(team)} spielt aktuell nicht in der 1. Liga. Prognosen gibt es nur für aktuelle Erstligisten.")
+        return
+    outcome_model, ratings, scores = load_model(matches)
+
+    left, right = st.columns(2)
+    opponents = [t for t in current if t != team]
+    default = opponents.index("Bayern Munich") if "Bayern Munich" in opponents else 0
+    opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{team}")
+    venue = right.segmented_control("Spielort", ["Heimspiel", "Auswärtsspiel"], default="Heimspiel") or "Heimspiel"
+    at_home = venue == "Heimspiel"
+
+    home, away = (team, opponent) if at_home else (opponent, team)
+    p = model.predict_fixture(outcome_model, ratings, team_view, home, away)
+    fixture_header(team, opponent, venue)
+    probability_bar([
+        ("Sieg", p["H" if at_home else "A"], WIN if at_home else WIN_LIGHT),
+        ("Remis", p["D"], DRAW),
+        ("Niederlage", p["A" if at_home else "H"], LOSS),
+    ])
+
+    st.subheader("Grundlage der Prognose")
+    (pts, gd), (opponent_pts, opponent_gd) = (model.recent_form(team_view, t) for t in (team, opponent))
+    team_comparison(team, opponent, [
+        ("Elo-Rating", "Spielstärke aus allen Spielen", f"{ratings[team]:.0f}", f"{ratings[opponent]:.0f}",
+         ratings[team] - ratings[opponent]),
+        ("Punkte pro Spiel", "letzte 5 Spiele", number(pts, 1), number(opponent_pts, 1), pts - opponent_pts),
+        ("Tordifferenz pro Spiel", "letzte 5 Spiele", signed(gd), signed(opponent_gd), gd - opponent_gd),
+    ])
+    st.caption(f"Dazu kommt der Heimvorteil. In den letzten zwei abgeschlossenen Saisons lag das Modell ligaweit bei "
+               f"{percent(scores['model'])} der Spiele richtig, immer auf Heimsieg zu tippen hätte "
+               f"{percent(scores['home'])} gebracht. Verletzungen, Sperren und Transfers kennt das Modell nicht.")
+
+
+def standings_tab(matches, team_view, seasons):
+    season = st.selectbox("Saison", seasons[::-1], width=200)
+    league_table = features.league_table(team_view, season)
+    standings(league_table)
+    last_match = matches.loc[matches["Season"] == season, "Date"].max()
+    finished = (league_table["Played"] == MATCHES_PER_SEASON).all()
+    st.caption(("Abschlusstabelle. " if finished else f"Stand: {last_match:%d.%m.%Y}. ")
+               + "Gepunktete Linie: Beginn der Abstiegszone.")
+
+
+def league_home_advantage_tab(matches):
     names = {"H": "Heimsieg", "D": "Remis", "A": "Auswärtssieg"}
     counts = matches.groupby("Season")["FTR"].value_counts().unstack()[list(names)].rename(columns=names)
     shares = counts.div(counts.sum(axis=1), axis=0) * 100
     overall = matches["FTR"].value_counts(normalize=True)
 
     probability_bar([(name, overall[key], RESULT_COLORS[key]) for key, name in names.items()])
-    st.caption("Alle Bundesliga-Spiele seit 2005/06, unabhängig vom gewählten Verein.")
+    st.caption("Alle Bundesliga-Spiele seit 2005/06.")
 
     st.subheader("Spielausgänge je Saison")
     long = counts.reset_index().melt("Season", var_name="Result", value_name="Count")
@@ -280,40 +391,6 @@ def home_advantage_tab(matches):
     show(charts.season_result_bars(long, {name: RESULT_COLORS[key] for key, name in names.items()}), height=380)
     st.caption("2020/21 wurde fast komplett ohne Zuschauer gespielt. Die letzte Saison läuft eventuell noch.")
     table(shares.round(1).rename_axis("Saison"))
-
-
-def forecast_tab(matches, team_view, team):
-    outcome_model, ratings, scores = load_model(matches)
-    current = sorted(data.list_teams(matches, season_start=matches["SeasonStart"].max()), key=team_name)
-    home_default = team if team in current else current[0]
-
-    left, right = st.columns(2)
-    home = left.selectbox("Heimteam", current, index=current.index(home_default), format_func=team_name)
-    rivals = [t for t in current if t != home]
-    away_default = "Bayern Munich" if "Bayern Munich" in rivals else rivals[0]
-    away = right.selectbox("Auswärtsteam", rivals, index=rivals.index(away_default), format_func=team_name)
-    if team not in current:
-        st.info(f"{team_name(team)} spielt aktuell nicht in der 1. Liga. Zur Auswahl stehen nur aktuelle Erstligisten.")
-
-    p = model.predict_fixture(outcome_model, ratings, team_view, home, away)
-    fixture_header(home, away)
-    probability_bar([
-        (f"Sieg {team_name(home)}", p["H"], RESULT_COLORS["H"]),
-        ("Remis", p["D"], RESULT_COLORS["D"]),
-        (f"Sieg {team_name(away)}", p["A"], RESULT_COLORS["A"]),
-    ])
-
-    st.subheader("Grundlage der Prognose")
-    (home_pts, home_gd), (away_pts, away_gd) = (model.recent_form(team_view, t) for t in (home, away))
-    team_comparison(home, away, [
-        ("Elo-Rating", "Spielstärke aus allen Spielen", f"{ratings[home]:.0f}", f"{ratings[away]:.0f}",
-         ratings[home] - ratings[away]),
-        ("Punkte pro Spiel", "letzte 5 Spiele", number(home_pts, 1), number(away_pts, 1), home_pts - away_pts),
-        ("Tordifferenz pro Spiel", "letzte 5 Spiele", signed(home_gd), signed(away_gd), home_gd - away_gd),
-    ])
-    st.caption(f"In den letzten zwei abgeschlossenen Saisons lag das Modell bei {percent(scores['model'])} der Spiele richtig. "
-               f"Immer auf Heimsieg zu tippen hätte {percent(scores['home'])} gebracht. "
-               "Verletzungen, Sperren und Transfers kennt das Modell nicht.")
 
 
 def main():
@@ -325,22 +402,37 @@ def main():
         st.error("Keine Daten vorhanden und der Download ist fehlgeschlagen. Prüfe die Internetverbindung und lade neu.")
         st.stop()
 
+    seasons = sorted(matches["Season"].unique())
     teams = sorted(data.list_teams(matches), key=team_name)
     with st.sidebar:
         st.title("anstoss")
-        team = st.selectbox("Verein", teams, index=teams.index(config.TEAM) if config.TEAM in teams else 0,
-                            format_func=team_name)
+        view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein") or "Verein"
+        if view == "Verein":
+            # Remember the club outside the widget, which is reset while the league view is open
+            remembered = st.session_state.get("club", config.TEAM)
+            team = st.selectbox("Verein", teams, index=teams.index(remembered) if remembered in teams else 0,
+                                format_func=team_name)
+            st.session_state["club"] = team
         if st.button("Daten aktualisieren"):
             load_data.clear()
             st.rerun()
         st.caption(f"Letztes Spiel in den Daten: {matches['Date'].max():%d.%m.%Y}  \nQuelle: football-data.co.uk")
 
+    if view == "Liga":
+        league_header()
+        league_standings, home_advantage = st.tabs(["Tabelle", "Heimvorteil"])
+        with league_standings:
+            standings_tab(matches, team_view, seasons)
+        with home_advantage:
+            league_home_advantage_tab(matches)
+        return
+
     club_header(team)
-    club, home_advantage, forecast = st.tabs(["Verein", "Heimvorteil", "Prognose"])
-    with club:
-        club_tab(team_view, team, sorted(matches["Season"].unique()))
-    with home_advantage:
-        home_advantage_tab(matches)
+    overview, venues, forecast = st.tabs(["Übersicht", "Heim & auswärts", "Prognose"])
+    with overview:
+        overview_tab(team_view, team, seasons)
+    with venues:
+        venue_tab(team_view, team, seasons)
     with forecast:
         forecast_tab(matches, team_view, team)
 

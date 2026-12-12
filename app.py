@@ -87,14 +87,14 @@ def fixture_header(home, away):
 
 def probability_bar(segments):
     """Segmented bar with a legend that carries the exact values."""
-    bar = "".join(f'<div style="flex:{p:.4f} 0 0;background:{color}"></div>' for _, p, color in segments)
+    bar = "".join(f'<div style="flex:{p:.4f} 0 0;background:{color};border-radius:5px"></div>' for _, p, color in segments)
     legend = "".join(
         '<div style="display:flex;flex-direction:column;gap:2px">'
         '<span style="display:flex;align-items:center;gap:8px">'
         f'<i style="width:12px;height:12px;border-radius:3px;background:{color}"></i>{escape(name)}</span>'
         f'<span style="font-size:2.75rem;line-height:1.1;{FIGURE_FONT}">{percent(p)}</span></div>'
         for name, p, color in segments)
-    st.html('<div style="display:flex;gap:2px;height:28px;border-radius:6px;overflow:hidden">' + bar + '</div>'
+    st.html('<div style="display:flex;gap:3px;height:32px">' + bar + '</div>'
             '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding-top:14px">'
             + legend + '</div>')
 
@@ -108,7 +108,7 @@ def result_bars(df, category, count, colors, *, horizontal=False):
         position = {"y": alt.Y(f"{category}:N", axis=alt.Axis(labelLimit=260), **cat), "x": alt.X("Share:Q", **share)}
     else:
         position = {"x": alt.X(f"{category}:N", axis=alt.Axis(labelAngle=-45), **cat), "y": alt.Y("Share:Q", **share)}
-    return alt.Chart(df).mark_bar(stroke="white", strokeWidth=1.5).encode(
+    return alt.Chart(df).mark_bar(stroke="white", strokeWidth=2, cornerRadius=4).encode(
         **position,
         color=alt.Color("Result:N", sort=None, scale=alt.Scale(domain=list(colors), range=list(colors.values()))),
         order=alt.Order("Order:Q"),

@@ -145,25 +145,28 @@ def percent(value):
     return f"{value * 100:.0f} %"
 
 
-def crest_image(url, size):
+def crest(team, size):
+    url = clubs.get(team).crest
     if not url:
         return ""
     return (f'<img src="{escape(url)}" alt="" '
             f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none">')
 
 
-def crest(team, size):
-    return crest_image(clubs.get(team).crest, size)
+def league_logo():
+    """Only the red field of the square logo: the box cuts off the lettering in the bottom fifth."""
+    return (f'<img src="{escape(clubs.LEAGUE.crest)}" alt="" '
+            'style="width:80px;height:63px;object-fit:cover;object-position:top;flex:none">')
 
 
-def page_header(name, club):
+def page_header(name, image, color):
     """Crest and name above a stripe in the primary colour."""
     st.html(
-        '<div style="display:flex;align-items:center;gap:20px;padding-bottom:16px">'
-        f'{crest_image(club.crest, 80)}'
+        '<div style="display:flex;align-items:center;gap:20px;min-height:96px;padding-bottom:16px">'
+        f'{image}'
         f'<h1 style="margin:0;padding:0;font-size:clamp(1.2rem,6.2vw,2.5rem);line-height:1.15;'
         f'{HEADING_FONT}">{escape(name)}</h1></div>'
-        f'<div style="height:5px;border-radius:3px;background:{club.primary}"></div>'
+        f'<div style="height:5px;border-radius:3px;background:{color}"></div>'
     )
 
 
@@ -496,7 +499,7 @@ def main():
         st.caption(f"Letztes Spiel in den Daten: {matches['Date'].max():%d.%m.%Y}  \nQuelle: football-data.co.uk")
 
     if view == "Liga":
-        page_header("Bundesliga", clubs.LEAGUE)
+        page_header("Bundesliga", league_logo(), clubs.LEAGUE.primary)
         league_standings, home_advantage = st.tabs(["Tabelle", "Heimvorteil"])
         with league_standings:
             standings_tab(matches, team_view, seasons)
@@ -504,7 +507,7 @@ def main():
             league_home_advantage_tab(matches)
         return
 
-    page_header(team_name(team), clubs.get(team))
+    page_header(team_name(team), crest(team, 80), clubs.get(team).primary)
     overview, venues, forecast = st.tabs(["Übersicht", "Heim & auswärts", "Prognose"])
     with overview:
         overview_tab(team_view, team, seasons)

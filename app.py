@@ -95,14 +95,17 @@ PAGE_STYLE = """<style>
 
 /* Tables */
 .table-card { padding: 8px 20px; }
-.data-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.data-table { width: 100%; border-collapse: collapse; }
 .data-table th, .data-table td { border: none; border-top: 1px solid var(--grid); padding: 10px 8px; text-align: right; }
 .data-table th { border-top: none; color: var(--text-secondary); font-weight: 400; font-size: .85rem; }
 .data-table .pos { width: 2rem; color: var(--text-secondary); }
-.data-table .team { text-align: left; font-weight: 600; }
+.data-table .team { text-align: left; }
+.data-table td.team { font-weight: 600; }
 .data-table .team div { display: flex; align-items: center; gap: 12px; }
-.data-table .points { font-family: Barlow Condensed, sans-serif; font-weight: 600; font-size: 1.35rem; }
-.data-table th.points { font: inherit; font-size: .85rem; }
+/* Numbers below each other: monospaced, so that the digits line up */
+.data-table td:not(.team), .data-table td.number { font-family: Iosevka Charon Mono, Barlow Semi Condensed, monospace; }
+.data-table td.number { font-weight: 400; }
+.data-table td.points { font-weight: 700; font-size: 1.2rem; }
 .data-table .relegation td { border-top: 2px dotted #e8474c; }
 
 @media (max-width: 640px) {
@@ -274,9 +277,10 @@ def team_comparison(team, opponent, rows):
 
 
 def data_table(header, rows):
-    """Plain table: texts in `header`, HTML cells in `rows`. The first column holds the row label."""
+    """Plain table: texts in `header`, HTML cells in `rows`. The first column holds the row label: a club or a season."""
+    label_class = "team number" if header[0] == "Saison" else "team"
     head = "".join(f'<th{" class=team" if i == 0 else ""}>{escape(label)}</th>' for i, label in enumerate(header))
-    body = "".join("<tr>" + "".join(f'<td{" class=team" if i == 0 else ""}>{cell}</td>' for i, cell in enumerate(row))
+    body = "".join("<tr>" + "".join(f'<td class="{label_class if i == 0 else ""}">{cell}</td>' for i, cell in enumerate(row))
                    + "</tr>" for row in rows)
     st.html(f'<div class="table-card" style="{CARD}"><table class="data-table"><thead><tr>{head}</tr></thead>'
             f'<tbody>{body}</tbody></table></div>')

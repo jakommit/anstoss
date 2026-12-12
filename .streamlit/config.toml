@@ -27,6 +27,17 @@ family = "Barlow Condensed"
 url = "app/static/BarlowCondensed-SemiBold.ttf"
 weight = 600
 
+# Numbers in tables, applied in app.py
+[[theme.fontFaces]]
+family = "Iosevka Charon Mono"
+url = "app/static/IosevkaCharonMono-Regular-Numbers.ttf"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Iosevka Charon Mono"
+url = "app/static/IosevkaCharonMono-Bold-Numbers.ttf"
+weight = 700
+
 # Keep the colours in line with src/anstoss/theme.py. With both sections present, the app
 # follows the system setting and the app menu offers a switch.
 [theme.light]

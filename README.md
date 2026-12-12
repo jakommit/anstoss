@@ -70,7 +70,8 @@ Run `/Applications/Python 3.13/Install Certificates.command` once.
 
 ```
 app.py             Streamlit dashboard: club view (overview, home/away, forecast) and league view
-static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures), all SIL OFL
+static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures),
+                   Iosevka Charon Mono (numbers in tables), all SIL OFL
 data/raw/          original CSVs (never edit by hand)
 data/processed/    cleaned intermediate data
 notebooks/
@@ -90,6 +91,7 @@ src/anstoss/
   theme.py         light and dark colours of the dashboard
   reference/       clubs.csv and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones
+                   build_number_font.py: builds the small number font for tables
 tests/             small tests for the feature logic
 reports/figures/   exported charts (club charts carry the team name in the file name)
 ```

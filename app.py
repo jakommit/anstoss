@@ -171,13 +171,13 @@ def league_header():
             f'<div style="height:5px;border-radius:3px;background:{TEXT}"></div>')
 
 
-def fixture_header(team, opponent, venue):
+def fixture_header(team, opponent):
     def side(name):
         return ('<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;'
                 'text-align:center;font-weight:600;font-size:1.1rem">'
                 f'{crest(name, 88)}<span>{escape(team_name(name))}</span></div>')
     st.html('<div style="display:flex;align-items:center;padding:48px 0 32px">'
-            f'{side(team)}<span style="color:{TEXT_SECONDARY}">{escape(venue)}</span>{side(opponent)}</div>')
+            f'{side(team)}<span style="color:{TEXT_SECONDARY}">gegen</span>{side(opponent)}</div>')
 
 
 def probability_bar(segments):
@@ -190,7 +190,7 @@ def probability_bar(segments):
         f'<span style="font-size:2.75rem;line-height:1.1;{FIGURE_FONT}">{percent(p)}</span></div>'
         for name, p, color in segments)
     st.html('<div style="display:flex;gap:3px;height:32px">' + bar + '</div>'
-            '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding-top:14px">'
+            '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding-top:14px">'
             + legend + '</div>')
 
 
@@ -412,18 +412,22 @@ def forecast_tab(matches, team_view, team):
     opponents = [t for t in current if t != team]
     default = opponents.index("Bayern Munich") if "Bayern Munich" in opponents else 0
     opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{team}")
-    venue = right.segmented_control("Spielort", ["Heimspiel", "Auswärtsspiel"], default="Heimspiel",
+    venue = right.segmented_control("Spielort", ["Gesamt", "Heimspiel", "Auswärtsspiel"], default="Gesamt",
                                     required=True, width="stretch")
-    at_home = venue == "Heimspiel"
 
-    home, away = (team, opponent) if at_home else (opponent, team)
-    p = model.predict_fixture(outcome_model, ratings, team_view, home, away)
-    fixture_header(team, opponent, venue)
-    probability_bar([
-        ("Sieg", p["H" if at_home else "A"], WIN if at_home else WIN_LIGHT),
-        ("Remis", p["D"], DRAW),
-        ("Niederlage", p["A" if at_home else "H"], LOSS),
-    ])
+    # Win, draw and loss from the club's side; "Gesamt" averages the home and the away fixture
+    at_home = model.predict_fixture(outcome_model, ratings, team_view, team, opponent)
+    away = model.predict_fixture(outcome_model, ratings, team_view, opponent, team)
+    by_venue = {"Heimspiel": (at_home["H"], at_home["D"], at_home["A"]),
+                "Auswärtsspiel": (away["A"], away["D"], away["H"])}
+    by_venue["Gesamt"] = tuple(sum(pair) / 2 for pair in zip(*by_venue.values()))
+    win, draw, loss = by_venue[venue]
+
+    fixture_header(team, opponent)
+    probability_bar([("Sieg", win, WIN_LIGHT if venue == "Auswärtsspiel" else WIN),
+                     ("Remis", draw, DRAW), ("Niederlage", loss, LOSS)])
+    if venue == "Gesamt":
+        st.caption("Durchschnitt aus Heim- und Auswärtsspiel.")
 
     st.subheader("Grundlage der Prognose")
     (pts, gd), (opponent_pts, opponent_gd) = (model.recent_form(team_view, t) for t in (team, opponent))
@@ -433,7 +437,7 @@ def forecast_tab(matches, team_view, team):
         ("Punkte pro Spiel", "letzte 5 Spiele", number(pts, 1), number(opponent_pts, 1), pts - opponent_pts),
         ("Tordifferenz pro Spiel", "letzte 5 Spiele", signed(gd), signed(opponent_gd), gd - opponent_gd),
     ])
-    st.caption(f"Dazu kommt der Heimvorteil. In den letzten zwei abgeschlossenen Saisons lag das Modell ligaweit bei "
+    st.caption(f"Dazu kommt je nach Spielort der Heimvorteil. In den letzten zwei abgeschlossenen Saisons lag das Modell ligaweit bei "
                f"{percent(scores['model'])} der Spiele richtig, immer auf Heimsieg zu tippen hätte "
                f"{percent(scores['home'])} gebracht. Verletzungen, Sperren und Transfers kennt das Modell nicht.")
 

@@ -23,10 +23,10 @@ PAGE_STYLE = """<style>
 /* Sections: generous space above each heading, a little below it */
 .stMain [data-testid="stHeading"] { margin-top: 4.5rem; margin-bottom: .75rem; }
 
-/* Tabs: larger labels and room before the content */
+/* Tabs: slightly larger than the default, with room before the content */
 .stMain [data-testid="stTabs"] { margin-top: 1rem; }
-.stMain [data-testid="stTab"], .stMain [data-testid="stTab"] p { font-size: 1.1rem; }
-.stMain [role="tablist"] { gap: 2rem; }
+.stMain [data-testid="stTab"], .stMain [data-testid="stTab"] p { font-size: .95rem; }
+.stMain [role="tablist"] { gap: 1.5rem; }
 .stMain [role="tabpanel"] { padding-top: 2.5rem; }
 
 /* Table toggles: quiet text links instead of full-width boxes */

@@ -1,10 +1,10 @@
-"""Einheitlicher, ruhiger Plot-Stil für alle Notebooks."""
+"""A consistent, calm plot style for all notebooks."""
 
 from __future__ import annotations
 
 import matplotlib.pyplot as plt
 
-# Feste Reihenfolge der Farben – immer in dieser Reihenfolge vergeben
+# Fixed colour order – always assign colours in this order
 BLUE = "#257de0"
 ORANGE = "#f47230"
 AQUA = "#00b894"

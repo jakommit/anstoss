@@ -32,17 +32,17 @@ def test_team_view_has_two_rows_per_match(matches):
 
 def test_league_table(matches):
     table = features.league_table(features.to_team_view(matches), "2024/25")
-    assert table.loc["Bayern Munich", "Punkte"] == 11
-    assert table.loc["Mainz", "Punkte"] == 7
-    assert table.loc["Bayern Munich", "Platz"] == 1
+    assert table.loc["Bayern Munich", "Pts"] == 11
+    assert table.loc["Mainz", "Pts"] == 7
+    assert table.loc["Bayern Munich", "Pos"] == 1
 
 
 def test_form_uses_only_past_matches(matches):
     view = features.add_rolling_form(features.to_team_view(matches), window=5)
     mainz = view[view["Team"] == "Mainz"].sort_values("Date")
-    # Die ersten 3 Spiele haben keine ausreichende Historie (min_periods=3)
+    # The first 3 matches lack enough history (min_periods=3)
     assert mainz["FormPts"].iloc[:3].isna().all()
-    # 4. Spiel: Schnitt aus D, W, W = (1+3+3)/3, das aktuelle Spiel zählt NICHT mit
+    # 4th match: mean of D, W, W = (1+3+3)/3; the current match does NOT count
     assert mainz["FormPts"].iloc[3] == pytest.approx(7 / 3)
 
 

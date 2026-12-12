@@ -1,4 +1,4 @@
-# Daten werden per Skript geladen und nicht versioniert
+# Data is downloaded by script and not versioned
 data/raw/*
 data/processed/*
 !data/raw/.gitkeep

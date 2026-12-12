@@ -1,4 +1,4 @@
-"""anstoss – vereinsunabhängige Fußball-Datenanalyse.
+"""anstoss – club-agnostic football data analysis.
 
-Welcher Verein im Fokus steht, wird in config.py festgelegt.
+The club in focus is set in config.py.
 """

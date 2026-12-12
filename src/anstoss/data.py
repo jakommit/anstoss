@@ -1,16 +1,16 @@
-"""Download und Laden der Bundesliga-Daten von football-data.co.uk.
+"""Download and load Bundesliga data from football-data.co.uk.
 
-Pro Saison gibt es eine CSV-Datei, z. B.
-https://www.football-data.co.uk/mmz4281/2425/D1.csv  (1. Bundesliga, Saison 2024/25)
+There is one CSV file per season, e.g.
+https://www.football-data.co.uk/mmz4281/2425/D1.csv  (Bundesliga, season 2024/25)
 https://www.football-data.co.uk/mmz4281/2425/D2.csv  (2. Bundesliga)
 
-Wichtige Spalten im Original:
-    Date, HomeTeam, AwayTeam   Datum und Mannschaften
-    FTHG, FTAG, FTR            Tore Heim/Auswärts, Ergebnis (H/D/A)
-    HTHG, HTAG                 Halbzeitstand
-    HS, AS, HST, AST           Schüsse / Schüsse aufs Tor
-    HC, AC, HY, AY, HR, AR     Ecken, Gelbe, Rote Karten
-    B365H, B365D, B365A        Quoten von Bet365 (Heim/Remis/Auswärts)
+Key columns in the source files:
+    Date, HomeTeam, AwayTeam   date and teams
+    FTHG, FTAG, FTR            full-time goals home/away, result (H/D/A)
+    HTHG, HTAG                 half-time score
+    HS, AS, HST, AST           shots / shots on target
+    HC, AC, HY, AY, HR, AR     corners, yellow cards, red cards
+    B365H, B365D, B365A        Bet365 odds (home/draw/away)
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def season_label(start_year: int) -> str:
 
 
 def current_season_start(today: dt.date | None = None) -> int:
-    """Startjahr der laufenden Saison (neue Saison ab Juli)."""
+    """Start year of the current season (a new season starts in July)."""
     today = today or dt.date.today()
     return today.year if today.month >= 7 else today.year - 1
 
@@ -59,10 +59,10 @@ def download_seasons(
     last: int | None = None,
     force: bool = False,
 ) -> list[Path]:
-    """Lädt die CSVs einer Liga (D1/D2) nach data/raw/.
+    """Download a league's CSVs (D1/D2) into data/raw/.
 
-    Bereits vorhandene Dateien werden übersprungen, außer der laufenden Saison
-    (die ändert sich jede Woche) oder wenn force=True.
+    Existing files are skipped, except for the current season (which changes
+    every week) or when force=True.
     """
     last = last if last is not None else current_season_start()
     RAW_DIR.mkdir(parents=True, exist_ok=True)
@@ -96,10 +96,10 @@ def _read_csv(path: Path) -> pd.DataFrame:
 
 
 def load_matches(league: str = config.LEAGUE, raw_dir: Path = RAW_DIR) -> pd.DataFrame:
-    """Alle heruntergeladenen Saisons einer Liga zu einem DataFrame zusammenführen.
+    """Combine all downloaded seasons of a league into one DataFrame.
 
-    Ergebnis: eine Zeile pro Spiel, sortiert nach Datum, mit Spalte 'Season'
-    (z. B. '2024/25') und 'SeasonStart' (z. B. 2024).
+    Result: one row per match, sorted by date, with columns 'Season'
+    (e.g. '2024/25') and 'SeasonStart' (e.g. 2024).
     """
     frames = []
     for path in sorted(raw_dir.glob(f"{league}_*.csv")):
@@ -127,7 +127,7 @@ def load_matches(league: str = config.LEAGUE, raw_dir: Path = RAW_DIR) -> pd.Dat
 
 
 def list_teams(matches: pd.DataFrame, season_start: int | None = None) -> list[str]:
-    """Alle Teamnamen (optional nur einer Saison) – so wie sie in config.TEAM stehen müssen."""
+    """All team names (optionally for one season only), spelled as config.TEAM expects them."""
     if season_start is not None:
         matches = matches[matches["SeasonStart"] == season_start]
     return sorted(set(matches["HomeTeam"]) | set(matches["AwayTeam"]))

@@ -1,73 +1,80 @@
 # anstoss
 
-Vereinsunabhängige Fußball-Datenanalyse und Spielprognosen – aktuell mit Daten der Bundesliga.
-Der Verein im Fokus ist eine Einstellung. Standard ist Mainz 05, er lässt sich an einer Stelle ändern.
+Club-agnostic football data analysis and match predictions, currently using Bundesliga data.
+The club in focus is a setting. The default is Mainz 05, and it can be changed in one place.
 
-Leitfragen:
+Guiding questions:
 
-1. **Exploration:** Wie groß ist der Heimvorteil wirklich, und wie hat sich der gewählte Verein Saison für Saison entwickelt?
-2. **Vorhersage:** Lässt sich der Ausgang eines Spiels (Heimsieg / Remis / Auswärtssieg) besser vorhersagen als mit „immer Heimsieg“, und wie nah kommt man an die Buchmacher heran?
+1. **Exploration:** How big is home advantage really, and how has the chosen club developed season by season?
+2. **Prediction:** Can the outcome of a match (home win / draw / away win) be predicted better than "always home win",
+   and how close can we get to the bookmakers?
 
-## Verein wechseln
+## Changing the club
 
 In `src/anstoss/config.py`:
 
 ```python
-TEAM = "Mainz"             # Name wie in den Daten
-TEAM_DISPLAY = "Mainz 05"  # Name für Grafiken
-LEAGUE = "D1"              # D1 = 1. Bundesliga, D2 = 2. Bundesliga
+TEAM = "Mainz"             # name as it appears in the data
+TEAM_DISPLAY = "Mainz 05"  # name used in charts
+LEAGUE = "D1"              # D1 = Bundesliga, D2 = 2. Bundesliga
 FIRST_SEASON = 2005
 ```
 
-Für einen einzelnen Vergleich kann `TEAM` auch direkt in der ersten Code-Zelle eines Notebooks überschrieben werden.
-Gültige Teamnamen liefert `data.list_teams(matches)` (z. B. `"Ein Frankfurt"`, `"M'gladbach"`, `"Bayern Munich"`).
+For a one-off comparison, `TEAM` can also be overridden in the first code cell of a notebook.
+`data.list_teams(matches)` returns the valid team names (e.g. `"Ein Frankfurt"`, `"M'gladbach"`, `"Bayern Munich"`).
 
-## Datenquelle
+## Data source
 
-[football-data.co.uk](https://www.football-data.co.uk/germanym.php): eine CSV pro Saison und Liga mit Ergebnissen,
-Schüssen, Karten und Wettquoten. Die Daten werden per Skript nach `data/raw/` geladen (`D1_2425.csv`, `D2_2425.csv`, …)
-und **nicht** ins Git-Repo eingecheckt.
+[football-data.co.uk](https://www.football-data.co.uk/germanym.php): one CSV per season and league with results,
+shots, cards and betting odds. `data.download_seasons()` downloads them into `data/raw/` (`D1_2425.csv`, `D2_2425.csv`, …).
+They are **not** checked into the Git repo.
 
 ## Setup (macOS)
 
 ```bash
-brew install uv              # einmalig
+brew install uv              # once
 cd anstoss
-uv sync                      # legt .venv an und installiert alle Pakete
-uv run jupyter lab           # Notebooks öffnen
+uv sync                      # creates .venv and installs all packages
+uv run jupyter lab           # open the notebooks
 ```
 
-Tests ausführen: `uv run pytest`
+Run the tests: `uv run pytest`
 
-## Struktur
+If downloads fail with `CERTIFICATE_VERIFY_FAILED`, the python.org installer's certificates are missing.
+Run `/Applications/Python 3.13/Install Certificates.command` once.
+
+## Structure
 
 ```
-data/raw/          Original-CSVs (nie von Hand ändern)
-data/processed/    bereinigte Zwischenstände
+data/raw/          original CSVs (never edit by hand)
+data/processed/    cleaned intermediate data
 notebooks/
-  01_exploration.ipynb     Heimvorteil, Vereins-Saisons, Gegner, Chancenverwertung
-  02_baseline_modell.ipynb Elo + Formkurve → Vorhersage H/D/A, Vergleich mit Buchmacher
+  01_exploration.ipynb     home advantage, club seasons, opponents, finishing
+  02_baseline_model.ipynb  Elo + rolling form → predict H/D/A, compare with bookmakers
 src/anstoss/
-  config.py        Verein, Liga, Zeitraum
-  data.py          Download und Laden der Daten
-  features.py      Team-Sicht, Tabellen, Formkurve, Elo-Rating (für alle Teams)
-  plotting.py      einheitlicher Plot-Stil
-tests/             kleine Tests für die Feature-Logik
-reports/figures/   exportierte Grafiken (Vereinsgrafiken mit Teamnamen im Dateinamen)
+  config.py        club, league, time range
+  data.py          downloading and loading the data
+  features.py      team view, league tables, rolling form, Elo rating (for all teams)
+  labels.py        display labels for tables shown to the user
+  plotting.py      consistent plot style
+tests/             small tests for the feature logic
+reports/figures/   exported charts (club charts carry the team name in the file name)
 ```
 
-## Entscheidungen & Notizen
+## Decisions & notes
 
-- **Vereinsneutraler Kern:** `data.py` und `features.py` kennen keinen Verein. Alle Funktionen bekommen das Team als Parameter.
-- **Zeitlicher Train/Test-Split** statt zufälligem Split: Das Modell darf nie mit Spielen aus der „Zukunft“ trainieren.
-- **Features nur aus vergangenen Spielen** (Formkurve mit `shift(1)`, Elo-Stand *vor* dem Spiel), um Data Leakage zu vermeiden.
-- Aufsteiger starten im Elo mit 1450 statt 1500.
-- Saisons, in denen der Verein nicht in der gewählten Liga spielte, fehlen in den Vereinsgrafiken.
+- **Club-agnostic core:** `data.py` and `features.py` know nothing about a specific club. Every function takes the team as a parameter.
+- **Time-based train/test split** instead of a random split: the model must never train on matches from the "future".
+- **Features only from past matches** (rolling form with `shift(1)`, Elo rating *before* the match) to avoid data leakage.
+- Promoted teams start at an Elo of 1450 instead of 1500.
+- Seasons in which the club did not play in the chosen league are missing from the club charts.
+- **Language:** code, comments and documentation are in English. User-facing text (chart labels, printed output,
+  table headers) is currently German. Table headers are mapped from English column names in `labels.py`.
 
-## Ideen für später
+## Ideas for later
 
-- 1. und 2. Liga kombinieren, damit Auf- und Abstiege lückenlos abgebildet werden
-- Mehrere Vereine direkt vergleichen (z. B. Tabellenplatz-Verlauf von 2–3 Teams)
-- Expected Goals (xG) als Feature, z. B. von Understat oder FBref
-- Poisson-Modell für exakte Ergebnisse
-- Kleines Streamlit-Dashboard mit Vereinsauswahl per Dropdown
+- Combine the 1st and 2nd division so promotions and relegations are covered without gaps
+- Compare several clubs directly (e.g. league position over time for 2–3 teams)
+- Expected goals (xG) as a feature, e.g. from Understat or FBref
+- Poisson model for exact scores
+- A small Streamlit dashboard with a club dropdown

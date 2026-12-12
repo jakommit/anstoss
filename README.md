@@ -50,6 +50,7 @@ Wikipedia.
 2. In `src/anstoss/leagues.py`: check the relegation places and update `deductions` for the running season.
    Deductions are not part of the match data, so new ones have to be added there by hand.
 3. Add promoted clubs that are new to the data to `src/anstoss/reference/clubs.csv`
+   (`crest_dark` is only needed if the crest is hard to see on a dark page)
 
 ## Setup (macOS)
 

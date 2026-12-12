@@ -20,11 +20,13 @@ class Club(NamedTuple):
     primary: str
     secondary: str
     crest: str | None
+    crest_dark: str | None = None  # variant for dark mode, only where the normal crest is too dark
 
 
 def _load() -> dict[str, Club]:
     with CLUBS_FILE.open(encoding="utf-8", newline="") as file:
-        return {row["team"]: Club(row["name"], row["primary"], row["secondary"], row["crest"] or None)
+        return {row["team"]: Club(row["name"], row["primary"], row["secondary"], row["crest"] or None,
+                                  row["crest_dark"] or None)
                 for row in csv.DictReader(file)}
 
 

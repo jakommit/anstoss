@@ -9,6 +9,8 @@ from pathlib import Path
 
 WIKIMEDIA = "https://upload.wikimedia.org/wikipedia/"
 ESPN = "https://a.espncdn.com/i/leaguelogos/soccer/500/"
+# Marks an all-black logo that the app inverts to white; see the CSS rules for [src$="#invert"]
+INVERT = "#invert"
 TABLES_FILE = Path(__file__).parent / "reference" / "tables.json"
 
 
@@ -30,6 +32,7 @@ class League:
     head_to_head: bool = False  # tie-breaker before goal difference
     deductions: dict[tuple[int, str], int] = field(default_factory=dict)  # points, for the running season
     season_notes: dict[int, str] = field(default_factory=dict)  # shown below the table of that season
+    logo_dark: str | None = None  # variant for dark mode, only where the normal logo is too dark
 
     def __str__(self) -> str:
         return f"{self.country} · {self.name}"
@@ -43,7 +46,8 @@ LEAGUES = {league.code: league for league in [
            {2005: 16}, "Platz 16 spielt seit 2008/09 Relegation."),
     League("D2", "2. Bundesliga", "Deutschland", "#d10214", WIKIMEDIA + "en/7/7b/2._Bundesliga_logo.svg",
            {2005: 15, 2008: 16}, "Platz 16 spielt seit 2008/09 Relegation."),
-    League("E0", "Premier League", "England", "#3d195b", ESPN + "23.png", {2005: 18}),
+    League("E0", "Premier League", "England", "#3d195b", ESPN + "23.png", {2005: 18},
+           logo_dark=ESPN.replace("/500/", "/500-dark/") + "23.png"),
     League("E1", "Championship", "England", "#b08d3c", WIKIMEDIA + "en/0/0f/EFL_Championship_Logo.svg",
            {2005: 22}, deductions={(2026, "Southampton"): 4}),
     League("E2", "League One", "England", "#8c8f94", WIKIMEDIA + "en/5/53/EFL_League_One_Logo.svg", {2005: 21}),
@@ -60,10 +64,12 @@ LEAGUES = {league.code: league for league in [
            head_to_head=True, deductions={(2026, "Juve Stabia"): 4}),
     League("F1", "Ligue 1", "Frankreich", "#1f1f1f", WIKIMEDIA + "commons/7/7b/Logo_Ligue_1_McDonald%27s_2024.svg",
            {2005: 18, 2019: 19, 2020: 18, 2022: 17, 2023: 16},
-           "Der erste Platz der Zone spielt seit 2016/17 in der Regel Relegation."),
+           "Der erste Platz der Zone spielt seit 2016/17 in der Regel Relegation.",
+           logo_dark=WIKIMEDIA + "fr/d/d9/Logo_Ligue_1_2024.svg" + INVERT),
     League("F2", "Ligue 2", "Frankreich", "#1f1f1f", WIKIMEDIA + "commons/3/38/Logo_Ligue_2_BKT_2024.svg",
            {2005: 18, 2019: 19, 2020: 18, 2022: 17, 2024: 16},
-           "Der erste Platz der Zone spielt seit 2016/17 in der Regel Relegation."),
+           "Der erste Platz der Zone spielt seit 2016/17 in der Regel Relegation.",
+           logo_dark=WIKIMEDIA + "fr/a/a4/Logo_Ligue_2_2024.png" + INVERT),
     League("P1", "Liga Portugal", "Portugal", "#12284c", WIKIMEDIA + "commons/d/d5/Liga_Portugal_Betclic_logo.svg",
            {2005: 15, 2014: 17, 2018: 16, 2019: 17, 2020: 16}, "Platz 16 spielt seit 2020/21 Relegation.",
            head_to_head=True),

@@ -13,6 +13,8 @@ from html import escape
 
 import streamlit as st
 
+from .leagues import INVERT
+
 # Labels shown to the user are German
 CSS = """
 :host { display: block; }
@@ -45,6 +47,7 @@ h3:first-child { margin-top: 2px; }
 @media (hover: hover) { .item:hover { background: var(--control); } }
 .item[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--text); }
 .item img { flex: none; width: 44px; height: 44px; object-fit: contain; }
+.item img[src$="#invert"] { filter: invert(1); }
 .item .name { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .item .note { margin-top: 2px; font-size: .85rem; color: var(--text-secondary); }
 .empty { padding: 48px 0; text-align: center; color: var(--text-secondary); }
@@ -206,7 +209,8 @@ def field(label: str, key: str, current: dict, title: str, options: Callable[[],
     with st.container(key=f"pick_{key}", gap=None):
         st.html(f'<div class="pick-label">{escape(label)}</div>')
         # The crest is set as a background image: button labels do not accept every image source
-        st.html(f'<style>.st-key-open_{key} button::before {{ background-image: url("{current["image"]}"); }}</style>')
+        st.html(f'<style>.st-key-open_{key} button::before {{ background-image: url("{current["image"]}"); '
+                f'filter: {"invert(1)" if current["image"].endswith(INVERT) else "none"}; }}</style>')
         clicked = st.button(current["name"], key=f"open_{key}", icon=":material/unfold_more:", icon_position="right",
                             width="stretch")
     if clicked:

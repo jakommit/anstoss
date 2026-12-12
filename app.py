@@ -80,6 +80,9 @@ PAGE_STYLE = """<style>
 
 [role="dialog"] h2 { font-family: Poppins, sans-serif; font-weight: 600; }
 
+/* All-black logos that turn white in dark mode */
+img[src$="#invert"] { filter: invert(1); }
+
 /* Picker fields: a button that looks like the other controls, with the crest on the left */
 .pick-label { font-size: .95rem; margin-bottom: 6px; }
 [class*="st-key-open_"] button { justify-content: flex-start; gap: 10px; padding: 0 12px; }
@@ -189,7 +192,7 @@ def percent(value):
 def crest_url(team):
     """Crest of a club; a few defunct clubs have none online and get a badge with their initial."""
     club = clubs.get(team)
-    return club.crest or picker.initial_badge(club.name, club.primary, charts.ink_on(club.primary))
+    return theme().crest(club) or picker.initial_badge(club.name, club.primary, charts.ink_on(club.primary))
 
 
 def crest(team, size):
@@ -199,7 +202,7 @@ def crest(team, size):
 
 def league_logo(league):
     if league.code != "D1":
-        return (f'<img src="{escape(league.logo)}" alt="" '
+        return (f'<img src="{escape(theme().logo(league))}" alt="" '
                 'style="width:80px;height:80px;object-fit:contain;flex:none">')
     # Only the red field of the Bundesliga logo, without the lettering below it. The player almost touches
     # the edge of the original field, so it is extended in the same red to leave room for rounded corners.
@@ -575,7 +578,7 @@ def club_options(teams, tables):
 
 def league_item(league):
     tier = [code for code, other in LEAGUES.items() if other.country == league.country].index(league.code) + 1
-    return {"id": league.code, "name": league.name, "note": f"{league.country}, {tier}. Liga", "image": league.logo, "search": league.country}
+    return {"id": league.code, "name": league.name, "note": f"{league.country}, {tier}. Liga", "image": theme().logo(league), "search": league.country}
 
 
 def league_options():

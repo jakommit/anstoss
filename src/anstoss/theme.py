@@ -7,6 +7,7 @@ import math
 from dataclasses import dataclass
 
 from .clubs import Club
+from .leagues import League
 from .plotting import GRID, TEXT, TEXT_SECONDARY
 
 MIN_CONTRAST = 3  # WCAG minimum for graphical elements
@@ -61,6 +62,12 @@ class Theme:
             lightness += 0.01
             color = "#" + "".join(f"{round(c * 255):02x}" for c in colorsys.hls_to_rgb(hue, lightness, saturation))
         return color
+
+    def crest(self, club: Club) -> str | None:
+        return (self.dark and club.crest_dark) or club.crest
+
+    def logo(self, league: League) -> str:
+        return (self.dark and league.logo_dark) or league.logo
 
     def line_colors(self, club: Club) -> tuple[str, str]:
         """Primary and secondary club colour for two lines in one chart."""

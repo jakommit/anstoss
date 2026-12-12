@@ -96,7 +96,8 @@ def test_club_reference():
     names = [club.name for club in clubs.CLUBS.values()]
     assert len(names) == len(set(names))
     for club in clubs.CLUBS.values():
-        assert club.crest is None or club.crest.startswith("https://")
+        for crest in (club.crest, club.crest_dark):
+            assert crest is None or crest.startswith("https://")
         assert re.fullmatch("#[0-9a-f]{6}", club.primary) and re.fullmatch("#[0-9a-f]{6}", club.secondary)
 
 

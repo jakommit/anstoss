@@ -63,14 +63,13 @@ def crest(team, size):
 
 
 def club_header(team):
-    """Crest and name above a stripe in the club colours."""
+    """Crest and name above a stripe in the club's primary colour."""
     club = clubs.get(team)
     st.html(
         '<div style="display:flex;align-items:center;gap:20px;padding-bottom:16px">'
         f'{crest(team, 80)}'
         f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15">{escape(team_name(team))}</h1></div>'
-        f'<div style="height:5px;border-radius:3px;background:linear-gradient(to right,'
-        f'{club.primary} 75%,{club.secondary} 75%)"></div>'
+        f'<div style="height:5px;border-radius:3px;background:{club.primary}"></div>'
     )
 
 
@@ -272,7 +271,8 @@ def forecast_tab(matches, team_view, team):
 
 def main():
     st.set_page_config(page_title="anstoss", page_icon="⚽", layout="wide")
-    st.html("<style>.stMainBlockContainer{max-width:1080px;padding-top:3rem}</style>")
+    # Streamlit's fixed header is 3.75rem high and can be opaque, so content must start below it
+    st.html("<style>.stMainBlockContainer{max-width:1080px;padding-top:5rem}</style>")
     try:
         matches, team_view = load_data()
     except FileNotFoundError:

@@ -16,6 +16,30 @@ from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT_SECONDARY, WI
 HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
 FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
 CARD = f"border:1px solid {GRID};border-radius:16px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)"
+# Streamlit's fixed header is 3.75rem high and can be opaque, so content must start below it
+PAGE_STYLE = """<style>
+.stMainBlockContainer { max-width: 1080px; padding-top: 5rem; padding-bottom: 8rem; }
+
+/* Sections: generous space above each heading, a little below it */
+.stMain [data-testid="stHeading"] { margin-top: 4.5rem; margin-bottom: .75rem; }
+
+/* Tabs: larger labels and room before the content */
+.stMain [data-testid="stTabs"] { margin-top: 1rem; }
+.stMain [data-testid="stTab"], .stMain [data-testid="stTab"] p { font-size: 1.1rem; }
+.stMain [role="tablist"] { gap: 2rem; }
+.stMain [role="tabpanel"] { padding-top: 2.5rem; }
+
+/* Table toggles: quiet text links instead of full-width boxes */
+.stMain [data-testid="stExpander"] details { border: none; background: none; }
+.stMain [data-testid="stExpander"] summary { width: fit-content; padding-left: 0; color: #666; background: none; }
+.stMain [data-testid="stExpander"] summary:hover { color: #191919; }
+.stMain [data-testid="stExpanderDetails"] { padding-left: 0; padding-right: 0; }
+
+@media (max-width: 640px) {
+  .stMain [data-testid="stHeading"] { margin-top: 3rem; }
+  .stMain [role="tabpanel"] { padding-top: 1.5rem; }
+}
+</style>"""
 MATCHES_PER_SEASON = 34
 MIN_MEETINGS = 10
 TOP_OPPONENTS = 5
@@ -82,7 +106,7 @@ def fixture_header(home, away):
         return ('<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;'
                 'text-align:center;font-weight:600;font-size:1.1rem">'
                 f'{crest(team, 88)}<span>{escape(team_name(team))}</span></div>')
-    st.html('<div style="display:flex;align-items:center;padding:20px 0 8px">'
+    st.html('<div style="display:flex;align-items:center;padding:48px 0 32px">'
             f'{side(home)}<span style="color:{TEXT_SECONDARY}">gegen</span>{side(away)}</div>')
 
 
@@ -265,8 +289,7 @@ def forecast_tab(matches, team_view, team):
 
 def main():
     st.set_page_config(page_title="anstoss", page_icon="⚽", layout="wide")
-    # Streamlit's fixed header is 3.75rem high and can be opaque, so content must start below it
-    st.html("<style>.stMainBlockContainer{max-width:1080px;padding-top:5rem}</style>")
+    st.html(PAGE_STYLE)
     try:
         matches, team_view = load_data()
     except FileNotFoundError:

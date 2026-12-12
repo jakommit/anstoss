@@ -105,7 +105,7 @@ PAGE_STYLE = """<style>
 /* Numbers below each other: monospaced, so that the digits line up */
 .data-table td:not(.team), .data-table td.number { font-family: Iosevka Charon Mono, Barlow Semi Condensed, monospace; }
 .data-table td.number { font-weight: 400; }
-.data-table td.points { font-weight: 700; font-size: 1.2rem; }
+.data-table td.points { font-weight: 700; }
 .data-table .relegation td { border-top: 2px dotted #e8474c; }
 
 @media (max-width: 640px) {

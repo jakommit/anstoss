@@ -1,7 +1,10 @@
 [theme]
 base = "light"
-primaryColor = "#257de0"
+primaryColor = "#191919"
 textColor = "#191919"
+
+[client]
+toolbarMode = "minimal"
 
 [browser]
 gatherUsageStats = false

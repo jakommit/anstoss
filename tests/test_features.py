@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from anstoss import data, features, model
+from anstoss import clubs, data, features, labels, model
 
 
 @pytest.fixture
@@ -87,3 +87,8 @@ def test_fixture_prediction(matches):
     )
     assert set(p) == {"H", "D", "A"}
     assert sum(p.values()) == pytest.approx(1)
+
+
+def test_every_renamed_team_has_a_crest():
+    assert set(labels.TEAM_NAMES) <= set(clubs.CLUBS)
+    assert all(club.crest.startswith("https://") for club in clubs.CLUBS.values())

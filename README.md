@@ -54,6 +54,7 @@ notebooks/
   01_exploration.ipynb     home advantage, club seasons, opponents, finishing
   02_baseline_model.ipynb  Elo + rolling form → predict H/D/A, compare with bookmakers
 src/anstoss/
+  clubs.py         crest and chart colours per club
   config.py        club, league, time range
   data.py          downloading and loading the data
   features.py      team view, league tables, rolling form, Elo rating (for all teams)

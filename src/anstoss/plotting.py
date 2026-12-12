@@ -13,7 +13,13 @@ TEXT = "#191919"
 TEXT_SECONDARY = "#666666"
 GRID = "#e6e6e6"
 
-RESULT_COLORS = {"H": BLUE, "D": GRAY, "A": ORANGE}
+# Match results: muted traffic-light tones; a second kind of win gets the lighter green
+WIN = "#3a9367"
+WIN_LIGHT = "#78c89b"
+DRAW = "#e0a030"
+LOSS = "#c9524f"
+
+RESULT_COLORS = {"H": WIN, "D": DRAW, "A": WIN_LIGHT}  # home win, draw, away win
 
 
 def apply_style() -> None:

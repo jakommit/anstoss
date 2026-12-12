@@ -1,6 +1,7 @@
 """Streamlit dashboard. Start with: uv run streamlit run app.py"""
 
 import sys
+from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
@@ -9,9 +10,9 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from anstoss import config, data, features, labels, model
+from anstoss import clubs, config, data, features, labels, model
 from anstoss.labels import team_name
-from anstoss.plotting import BLUE, GRAY, GRID, ORANGE, TEXT_SECONDARY
+from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT_SECONDARY, WIN
 
 MATCHES_PER_SEASON = 34
 MIN_MEETINGS = 10
@@ -53,6 +54,67 @@ def percent(value):
     return f"{value * 100:.0f} %"
 
 
+def crest(team, size):
+    url = clubs.get(team).crest
+    if not url:
+        return ""
+    return (f'<img src="{escape(url)}" alt="" '
+            f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none">')
+
+
+def club_header(team):
+    """Crest and name above a stripe in the club colours."""
+    club = clubs.get(team)
+    st.html(
+        '<div style="display:flex;align-items:center;gap:20px;padding-bottom:16px">'
+        f'{crest(team, 80)}'
+        f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15">{escape(team_name(team))}</h1></div>'
+        f'<div style="height:5px;border-radius:3px;background:linear-gradient(to right,'
+        f'{club.primary} 75%,{club.secondary} 75%)"></div>'
+    )
+
+
+def fixture_header(home, away):
+    def side(team):
+        return ('<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;'
+                'text-align:center;font-weight:600;font-size:1.1rem">'
+                f'{crest(team, 88)}<span>{escape(team_name(team))}</span></div>')
+    st.html('<div style="display:flex;align-items:center;padding:20px 0 8px">'
+            f'{side(home)}<span style="color:{TEXT_SECONDARY}">gegen</span>{side(away)}</div>')
+
+
+def probability_bar(segments):
+    """Segmented bar with a legend that carries the exact values."""
+    bar = "".join(f'<div style="flex:{p:.4f} 0 0;background:{color}"></div>' for _, p, color in segments)
+    legend = "".join(
+        '<div style="display:flex;flex-direction:column;gap:2px">'
+        '<span style="display:flex;align-items:center;gap:8px">'
+        f'<i style="width:12px;height:12px;border-radius:3px;background:{color}"></i>{escape(name)}</span>'
+        f'<span style="font-size:2rem;font-weight:600">{percent(p)}</span></div>'
+        for name, p, color in segments)
+    st.html('<div style="display:flex;gap:2px;height:28px;border-radius:6px;overflow:hidden">' + bar + '</div>'
+            '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding-top:14px">'
+            + legend + '</div>')
+
+
+def result_bars(df, category, count, colors, *, horizontal=False):
+    """100 % stacked bars of match results. `df` needs the columns Result, Order and Share."""
+    cat_title = "Gegner" if horizontal else "Saison"
+    cat = dict(title=None, sort=None)
+    share = dict(stack="zero", title="Anteil der Spiele (%)", scale=alt.Scale(domain=[0, 100], nice=False))
+    if horizontal:
+        position = {"y": alt.Y(f"{category}:N", axis=alt.Axis(labelLimit=260), **cat), "x": alt.X("Share:Q", **share)}
+    else:
+        position = {"x": alt.X(f"{category}:N", axis=alt.Axis(labelAngle=-45), **cat), "y": alt.Y("Share:Q", **share)}
+    return alt.Chart(df).mark_bar(stroke="white", strokeWidth=1.5).encode(
+        **position,
+        color=alt.Color("Result:N", sort=None, scale=alt.Scale(domain=list(colors), range=list(colors.values()))),
+        order=alt.Order("Order:Q"),
+        tooltip=[alt.Tooltip(f"{category}:N", title=cat_title), alt.Tooltip("Result:N", title="Ergebnis"),
+                 alt.Tooltip(f"{count}:Q", title="Spiele"), alt.Tooltip("Share:Q", title="Anteil (%)", format=".1f")],
+    )
+
+
 def show(chart, height=320):
     st.altair_chart(
         chart.properties(height=height)
@@ -69,7 +131,10 @@ def table(df, **kwargs):
 
 
 def season_lines(df, value, title, fmt, colors, domain=None):
-    """One line per series over the seasons. Missing seasons stay visible as gaps."""
+    """One line per series over the seasons. Missing seasons stay visible as gaps.
+
+    The second series gets hollow points, so the lines differ by more than colour.
+    """
     base = alt.Chart(df).encode(
         x=alt.X("Season:N", title=None, axis=alt.Axis(labelAngle=-45)),
         y=alt.Y(f"{value}:Q", title=title,
@@ -78,10 +143,14 @@ def season_lines(df, value, title, fmt, colors, domain=None):
         tooltip=[alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Series:N", title="Reihe"),
                  alt.Tooltip(f"{value}:Q", title=title, format=fmt)],
     )
-    return base.mark_line(strokeWidth=2) + base.mark_circle(size=70, opacity=1)
+    second = alt.datum.Series == list(colors)[1]
+    return (base.mark_line(strokeWidth=2.5)
+            + base.transform_filter(~second).mark_point(size=60, filled=True, opacity=1)
+            + base.transform_filter(second).mark_point(size=60, fill="white", strokeWidth=2, opacity=1))
 
 
 def club_tab(team_view, team, seasons):
+    club = clubs.get(team)
     games = team_view[team_view["Team"] == team]
     positions = load_positions(team_view, team)
     latest = positions.iloc[-1]
@@ -109,10 +178,11 @@ def club_tab(team_view, team, seasons):
         tooltip=[alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Pos:Q", title="Platz"),
                  alt.Tooltip("Pts:Q", title="Punkte"), alt.Tooltip("Played:Q", title="Spiele")],
     )
-    zone = alt.Chart(pd.DataFrame({"top": [15.5], "bottom": [18.5]})).mark_rect(color=ORANGE, opacity=0.1).encode(
+    zone = alt.Chart(pd.DataFrame({"top": [15.5], "bottom": [18.5]})).mark_rect(color=LOSS, opacity=0.1).encode(
         y=alt.Y("top:Q", **position_axis), y2="bottom:Q")
-    show(zone + base.mark_line(color=BLUE, strokeWidth=2) + base.mark_circle(color=BLUE, size=70, opacity=1))
-    st.caption("Orange hinterlegt: Plätze 16 bis 18 (Relegation und Abstieg). "
+    show(zone + base.mark_line(color=club.primary, strokeWidth=2.5)
+         + base.mark_circle(color=club.primary, size=75, opacity=1))
+    st.caption("Rot hinterlegt: Plätze 16 bis 18 (Relegation und Abstieg). "
                "Lücken: Saisons außerhalb der 1. Liga. Die laufende Saison zeigt den aktuellen Stand.")
     table(labels.localize(positions), hide_index=True)
 
@@ -120,7 +190,7 @@ def club_tab(team_view, team, seasons):
     ppg = games.groupby(["Season", "IsHome"])["Points"].mean().unstack().reindex(seasons)
     ppg = ppg.rename(columns={True: "Heim", False: "Auswärts"})[["Heim", "Auswärts"]].rename_axis("Season")
     long = ppg.reset_index().melt("Season", var_name="Series", value_name="PPG")
-    show(season_lines(long, "PPG", "Punkte pro Spiel", ".2f", {"Heim": BLUE, "Auswärts": ORANGE}, [0, 3]))
+    show(season_lines(long, "PPG", "Punkte pro Spiel", ".2f", {"Heim": club.primary, "Auswärts": club.secondary}, [0, 3]))
     table(ppg.dropna(how="all").round(2).rename_axis("Saison"))
 
     st.subheader("Lieblings- und Angstgegner")
@@ -136,32 +206,33 @@ def club_tab(team_view, team, seasons):
         return
     opponents.index = opponents.index.map(team_name)
     opponents.index.name = "Opponent"
-    bars = alt.Chart(opponents.reset_index()).mark_bar(color=BLUE, cornerRadiusEnd=4, size=14).encode(
-        x=alt.X("PPG:Q", title="Punkte pro Spiel", scale=alt.Scale(domain=[0, 3])),
-        y=alt.Y("Opponent:N", title=None, sort=None, axis=alt.Axis(labelLimit=220)),
-        tooltip=[alt.Tooltip("Opponent:N", title="Gegner"), alt.Tooltip("PPG:Q", title="Punkte pro Spiel", format=".2f"),
-                 alt.Tooltip("Wins:Q", title="Siege"), alt.Tooltip("Draws:Q", title="Remis"),
-                 alt.Tooltip("Losses:Q", title="Niederlagen")],
-    )
-    show(bars, height=24 * len(opponents) + 50)
-    st.caption(f"Nur Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06. "
+    colors = {"Siege": WIN, "Remis": DRAW, "Niederlagen": LOSS}
+    long = opponents.reset_index().rename(columns=labels.COLUMNS)
+    long["Label"] = [f"{name}  ·  {number(ppg)}" for name, ppg in zip(long["Gegner"], long["PPG"])]
+    long = long.melt(["Label", "Spiele"], list(colors), var_name="Result", value_name="Count")
+    long["Share"] = long["Count"] / long["Spiele"] * 100
+    long["Order"] = long["Result"].map(list(colors).index)
+    show(result_bars(long, "Label", "Count", colors, horizontal=True), height=26 * len(opponents) + 80)
+    st.caption("Die Zahl hinter dem Gegner sind die Punkte pro Spiel, danach ist auch sortiert. "
+               f"Nur Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06. "
                f"Durchschnitt gegen alle Gegner: {number(games['Points'].mean())} Punkte pro Spiel.")
     table(labels.localize(opponents.round(2)))
 
 
 def home_advantage_tab(matches):
     names = {"H": "Heimsieg", "D": "Remis", "A": "Auswärtssieg"}
-    shares = (matches.groupby("Season")["FTR"].value_counts(normalize=True).unstack()[list(names)] * 100)
-    shares = shares.rename(columns=names)
+    counts = matches.groupby("Season")["FTR"].value_counts().unstack()[list(names)].rename(columns=names)
+    shares = counts.div(counts.sum(axis=1), axis=0) * 100
     overall = matches["FTR"].value_counts(normalize=True)
 
-    for col, (key, name) in zip(st.columns(3), names.items()):
-        col.metric(name, percent(overall[key]), help="Anteil aller Spiele seit 2005/06")
+    probability_bar([(name, overall[key], RESULT_COLORS[key]) for key, name in names.items()])
+    st.caption("Alle Bundesliga-Spiele seit 2005/06, unabhängig vom gewählten Verein.")
 
     st.subheader("Spielausgänge je Saison")
-    long = shares.reset_index().melt("Season", var_name="Series", value_name="Share")
-    show(season_lines(long, "Share", "Anteil der Spiele (%)", ".1f",
-                      dict(zip(names.values(), [BLUE, GRAY, ORANGE])), [0, 60]), height=380)
+    long = counts.reset_index().melt("Season", var_name="Result", value_name="Count")
+    long["Share"] = shares.reset_index().melt("Season")["value"]
+    long["Order"] = long["Result"].map(list(names.values()).index)
+    show(result_bars(long, "Season", "Count", {name: RESULT_COLORS[key] for key, name in names.items()}), height=380)
     st.caption("2020/21 wurde fast komplett ohne Zuschauer gespielt. Die letzte Saison läuft eventuell noch.")
     table(shares.round(1).rename_axis("Saison"))
 
@@ -180,10 +251,12 @@ def forecast_tab(matches, team_view, team):
         st.info(f"{team_name(team)} spielt aktuell nicht in der 1. Liga. Zur Auswahl stehen nur aktuelle Erstligisten.")
 
     p = model.predict_fixture(outcome_model, ratings, team_view, home, away)
-    cols = st.columns(3)
-    cols[0].metric(f"Sieg {team_name(home)}", percent(p["H"]))
-    cols[1].metric("Remis", percent(p["D"]))
-    cols[2].metric(f"Sieg {team_name(away)}", percent(p["A"]))
+    fixture_header(home, away)
+    probability_bar([
+        (f"Sieg {team_name(home)}", p["H"], RESULT_COLORS["H"]),
+        ("Remis", p["D"], RESULT_COLORS["D"]),
+        (f"Sieg {team_name(away)}", p["A"], RESULT_COLORS["A"]),
+    ])
 
     st.subheader("Grundlage der Prognose")
     rows = []
@@ -199,6 +272,7 @@ def forecast_tab(matches, team_view, team):
 
 def main():
     st.set_page_config(page_title="anstoss", page_icon="⚽", layout="wide")
+    st.html("<style>.stMainBlockContainer{max-width:1080px;padding-top:3rem}</style>")
     try:
         matches, team_view = load_data()
     except FileNotFoundError:
@@ -215,7 +289,7 @@ def main():
             st.rerun()
         st.caption(f"Letztes Spiel in den Daten: {matches['Date'].max():%d.%m.%Y}  \nQuelle: football-data.co.uk")
 
-    st.title(team_name(team))
+    club_header(team)
     club, home_advantage, forecast = st.tabs(["Verein", "Heimvorteil", "Prognose"])
     with club:
         club_tab(team_view, team, sorted(matches["Season"].unique()))

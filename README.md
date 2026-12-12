@@ -14,8 +14,8 @@ Guiding questions:
 In `src/anstoss/config.py`:
 
 ```python
-TEAM = "Mainz"             # name as it appears in the data
-TEAM_DISPLAY = "Mainz 05"  # name used in charts
+TEAM = "Mainz"                    # name as it appears in the data
+TEAM_DISPLAY = "1. FSV Mainz 05"  # name used in charts
 LEAGUE = "D1"              # D1 = Bundesliga, D2 = 2. Bundesliga
 FIRST_SEASON = 2005
 ```

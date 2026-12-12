@@ -53,24 +53,46 @@ def localize_series(s: pd.Series) -> pd.Series:
     return out
 
 
-# Only names that differ from the spelling in the data
+# Full club names for every team, so that the naming style is the same everywhere
 TEAM_NAMES = {
     "Aachen": "Alemannia Aachen",
-    "Bayern Munich": "Bayern München",
+    "Augsburg": "FC Augsburg",
+    "Bayern Munich": "FC Bayern München",
     "Bielefeld": "Arminia Bielefeld",
+    "Bochum": "VfL Bochum",
     "Braunschweig": "Eintracht Braunschweig",
     "Cottbus": "Energie Cottbus",
+    "Darmstadt": "SV Darmstadt 98",
+    "Dortmund": "Borussia Dortmund",
+    "Duisburg": "MSV Duisburg",
     "Ein Frankfurt": "Eintracht Frankfurt",
+    "Elversberg": "SV Elversberg",
     "FC Koln": "1. FC Köln",
     "Fortuna Dusseldorf": "Fortuna Düsseldorf",
-    "Greuther Furth": "Greuther Fürth",
+    "Freiburg": "SC Freiburg",
+    "Greuther Furth": "SpVgg Greuther Fürth",
     "Hamburg": "Hamburger SV",
     "Hannover": "Hannover 96",
+    "Hansa Rostock": "Hansa Rostock",
+    "Heidenheim": "1. FC Heidenheim",
     "Hertha": "Hertha BSC",
+    "Hoffenheim": "TSG Hoffenheim",
+    "Holstein Kiel": "Holstein Kiel",
+    "Ingolstadt": "FC Ingolstadt 04",
+    "Kaiserslautern": "1. FC Kaiserslautern",
+    "Karlsruhe": "Karlsruher SC",
+    "Leverkusen": "Bayer 04 Leverkusen",
     "M'gladbach": "Borussia Mönchengladbach",
-    "Mainz": "Mainz 05",
+    "Mainz": "1. FSV Mainz 05",
     "Nurnberg": "1. FC Nürnberg",
+    "Paderborn": "SC Paderborn 07",
+    "RB Leipzig": "RB Leipzig",
+    "Schalke 04": "FC Schalke 04",
     "St Pauli": "FC St. Pauli",
+    "Stuttgart": "VfB Stuttgart",
+    "Union Berlin": "1. FC Union Berlin",
+    "Werder Bremen": "SV Werder Bremen",
+    "Wolfsburg": "VfL Wolfsburg",
 }
 
 

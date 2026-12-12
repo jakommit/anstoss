@@ -89,6 +89,6 @@ def test_fixture_prediction(matches):
     assert sum(p.values()) == pytest.approx(1)
 
 
-def test_every_renamed_team_has_a_crest():
-    assert set(labels.TEAM_NAMES) <= set(clubs.CLUBS)
+def test_every_club_has_a_name_and_a_crest():
+    assert set(labels.TEAM_NAMES) == set(clubs.CLUBS)
     assert all(club.crest.startswith("https://") for club in clubs.CLUBS.values())

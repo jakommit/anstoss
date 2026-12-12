@@ -159,7 +159,7 @@ def club_header(team):
     st.html(
         '<div style="display:flex;align-items:center;gap:20px;padding-bottom:16px">'
         f'{crest(team, 80)}'
-        f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15;'
+        f'<h1 style="margin:0;padding:0;font-size:clamp(1.2rem,6.2vw,2.5rem);line-height:1.15;'
         f'{HEADING_FONT}">{escape(team_name(team))}</h1></div>'
         f'<div style="height:5px;border-radius:3px;background:{club.primary}"></div>'
     )
@@ -167,7 +167,7 @@ def club_header(team):
 
 def league_header():
     st.html('<div style="display:flex;align-items:center;min-height:80px;padding-bottom:16px">'
-            f'<h1 style="margin:0;padding:0;font-size:2.5rem;line-height:1.15;{HEADING_FONT}">Bundesliga</h1></div>'
+            f'<h1 style="margin:0;padding:0;font-size:clamp(1.2rem,6.2vw,2.5rem);line-height:1.15;{HEADING_FONT}">Bundesliga</h1></div>'
             f'<div style="height:5px;border-radius:3px;background:{TEXT}"></div>')
 
 

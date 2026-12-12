@@ -22,9 +22,23 @@ PAGE_STYLE = """<style>
 /* Sections: generous space above each heading, a little below it */
 .stMain [data-testid="stHeading"] { margin-top: 4.5rem; margin-bottom: .75rem; }
 
-/* Section heading centred on the switch beside it */
-[class*="st-key-section_"] { margin-bottom: .75rem; }
-.stMain [class*="st-key-section_"] [data-testid="stHeading"] { margin-bottom: .25rem; }
+/* Chart sections: heading with a quiet settings icon at the right edge */
+[class*="st-key-section_"] { margin-top: 4.5rem; margin-bottom: .5rem; flex-wrap: nowrap; }
+.stMain [class*="st-key-section_"] [data-testid="stHeading"] { margin: 0; }
+[class*="st-key-section_"] [data-testid="stPopover"] button {
+  width: 40px; height: 40px; min-height: 40px; padding: 0; border: none; border-radius: 12px;
+  background: transparent; color: #8a8a8a;
+}
+[class*="st-key-section_"] [data-testid="stPopover"] button:hover,
+[class*="st-key-section_"] [data-testid="stPopover"] button[aria-expanded="true"] { background: #ededeb; color: #191919; }
+[class*="st-key-section_"] [data-testid="stPopover"] button:focus-visible { outline: 2px solid #191919; }
+/* Icon only: drop the arrow, keep the label for screen readers */
+[class*="st-key-section_"] [data-testid="stPopover"] button > div > [aria-hidden="true"] { display: none; }
+[class*="st-key-section_"] [data-testid="stPopover"] button [data-testid="stMarkdownContainer"] {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+[class*="st-key-section_"] [data-testid="stPopover"] button :is(div, span) { gap: 0; margin: 0; padding: 0; }
+[class*="st-key-section_"] [data-testid="stPopover"] button [data-testid="stIconMaterial"] { font-size: 1.35rem; }
 
 /* Tabs: slightly larger than the default, with room before the content */
 .stMain [data-testid="stTabs"] { margin-top: 1rem; }
@@ -223,12 +237,15 @@ def data_table(header, rows):
 
 
 def section(title, key):
-    """Heading with a switch beside it. Returns (show chart, show table); the chart is the default."""
-    with st.container(key=f"section_{key}"):
-        left, right = st.columns([3, 2], vertical_alignment="bottom")
-    left.subheader(title)
-    view = right.segmented_control(f"Darstellung: {title}", ["Grafik", "Tabelle", "Beides"], default="Grafik",
-                                   required=True, key=f"view_{key}", label_visibility="collapsed", width="stretch")
+    """Heading with a settings icon that opens the view options.
+
+    Returns (show chart, show table); the chart is the default.
+    """
+    with st.container(key=f"section_{key}", horizontal=True, vertical_alignment="center"):
+        st.subheader(title)
+        with st.popover("Darstellung", icon=":material/tune:", type="tertiary", width="content"):
+            view = st.segmented_control("Darstellung", ["Grafik", "Tabelle", "Beides"], default="Grafik",
+                                        required=True, key=f"view_{key}", width="stretch")
     return view != "Tabelle", view != "Grafik"
 
 

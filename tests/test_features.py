@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import pytest
 
-from anstoss import builder, charts, clubs, data, dna, features, labels, leagues, model, theme
+from anstoss import builder, charts, clubs, data, dna, features, labels, leagues, model, records, theme
 
 
 @pytest.fixture
@@ -229,3 +229,37 @@ def test_season_twin_is_the_most_similar_completed_season():
 def test_spread_keeps_order_and_gap():
     placed = charts.spread([52, 41, 52.5], 4)
     assert placed[1] == 41 and placed[2] - placed[0] == pytest.approx(4)
+
+
+def _games(*scores, starts=None):
+    """One club's matches from (goals for, goals against), one per week."""
+    df = pd.DataFrame(scores, columns=["GoalsFor", "GoalsAgainst"])
+    return df.assign(Team="A", Opponent="B", IsHome=True, SeasonStart=starts or 2020,
+                     Date=pd.date_range("2020-08-01", periods=len(df), freq="7D"),
+                     Result=["W" if a > b else "D" if a == b else "L" for a, b in scores])
+
+
+def test_streaks():
+    result = records.streaks(_games((1, 0), (2, 0), (0, 0), (0, 1), (1, 0), (3, 1))).set_index("Label")
+    assert result.loc["Siege", ["Record", "Current"]].tolist() == [2, 2]
+    assert result.loc["Siege", "From"] == pd.Timestamp("2020-08-29")  # the later one of two equal streaks
+    assert result.loc["Ungeschlagen", ["Record", "Current"]].tolist() == [3, 2]
+    assert result.loc["Sieglos", ["Record", "Current"]].tolist() == [2, 0]
+
+
+def test_streaks_end_with_a_season_in_another_league():
+    games = _games((1, 0), (1, 0), (1, 0), starts=[2020, 2022, 2023])
+    assert records.streaks(games).set_index("Label").loc["Siege", "Record"] == 2
+
+
+def test_record_matches():
+    found = dict(records.record_matches(_games((4, 0), (5, 1), (0, 2), (2, 2))))
+    assert tuple(found["Höchster Heimsieg"][["GoalsFor", "GoalsAgainst"]]) == (5, 1)  # same margin, more goals
+    assert "Höchster Auswärtssieg" not in found
+
+
+def test_scorelines_count_every_match_once(matches):
+    view = features.to_team_view(matches)
+    scores = records.scorelines(view, "Mainz")
+    assert scores["Count"].sum() == 5 and scores["League"].sum() == len(view)
+    assert len(scores) == (records.GRID_GOALS + 1) ** 2

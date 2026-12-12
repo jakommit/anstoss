@@ -70,7 +70,7 @@ Run `/Applications/Python 3.13/Install Certificates.command` once.
 ## Structure
 
 ```
-app.py             Streamlit dashboard: club view (overview, home/away, DNA, forecast, builder) and league view
+app.py             Streamlit dashboard: club view (overview, home/away, DNA, records, forecast, builder) and league view
 static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures),
                    Iosevka Charon Mono (numbers in tables), all SIL OFL
 data/raw/          original CSVs (never edit by hand)
@@ -91,6 +91,7 @@ src/anstoss/
   model.py         outcome model and fixture predictions
   picker.py        searchable dialog for choosing clubs, leagues and seasons
   plotting.py      consistent plot style
+  records.py       record matches, streaks and scorelines of a club
   theme.py         light and dark colours of the dashboard
   reference/       clubs.csv and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones

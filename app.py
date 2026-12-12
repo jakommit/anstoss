@@ -30,7 +30,7 @@ import streamlit as st
 
 import anstoss
 
-from anstoss import builder, charts, clubs, config, data, dna, features, model, picker
+from anstoss import builder, charts, clubs, config, data, dna, features, model, picker, records
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
 from anstoss.plotting import DRAW, LOSS, RESULT_COLORS, WIN, WIN_LIGHT
@@ -69,6 +69,10 @@ PAGE_STYLE = """<style>
 }
 [class*="st-key-section_"] [data-testid="stPopover"] button :is(div, span) { gap: 0; margin: 0; padding: 0; }
 [class*="st-key-section_"] [data-testid="stPopover"] button [data-testid="stIconMaterial"] { font-size: 1.35rem; }
+
+/* A section at the very top of a tab needs no extra space */
+[role="tabpanel"] [data-testid="stVerticalBlock"] > :first-child[class*="st-key-section_"],
+[role="tabpanel"] [data-testid="stVerticalBlock"] > :first-child > [class*="st-key-section_"] { margin-top: 0; }
 
 /* Tabs: slightly larger than the default, with room before the content */
 .stMain [data-testid="stTabs"] { margin-top: 1rem; }
@@ -148,6 +152,8 @@ img[src$="#invert"] { filter: invert(1); }
 /* Numbers below each other: monospaced, so that the digits line up */
 .data-table td:not(.team), .data-table td.number { font-family: Iosevka Charon Mono, Barlow Semi Condensed, monospace; }
 .data-table td.number { font-weight: 400; }
+.data-table small { display: block; font: 400 .85rem/1.3 Barlow Semi Condensed, sans-serif; color: var(--text-secondary); }
+.data-table .text { font-family: Barlow Semi Condensed, sans-serif; }
 .data-table td.points { font-weight: 700; }
 .data-table .relegation td { border-top: 2px dotted #e8474c; }
 
@@ -166,6 +172,25 @@ img[src$="#invert"] { filter: invert(1); }
 .trait .strip i.club { top: 4px; width: 20px; height: 20px; margin-left: -10px; opacity: 1;
   box-shadow: 0 0 0 3px var(--card); }
 
+/* Streaks: the track is the record, the filled part the current streak */
+.streak { display: grid; grid-template-columns: 240px 1fr 9rem; align-items: center; gap: 0 20px; padding: 14px 0;
+  border-top: 1px solid var(--grid); }
+.streak:first-child { border-top: none; }
+.streak .name { font-weight: 600; line-height: 1.25; }
+.streak .note { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
+.streak .track { height: 12px; border-radius: 6px; background: var(--control); overflow: hidden; }
+.streak .track div { height: 100%; border-radius: 6px; }
+.streak .value { font: 600 1.9rem/1 Barlow Condensed, sans-serif; text-align: right; white-space: nowrap; }
+.streak .value small { font-size: 1.3rem; color: var(--text-secondary); }
+
+/* Scoreline grid: own goals from left to right, goals against from top to bottom */
+.bingo { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.bingo div { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; height: 72px;
+  border-radius: 12px; }
+.bingo b { font: 600 1.7rem/1 Barlow Condensed, sans-serif; }
+.bingo span { margin-top: 4px; font-size: .85rem; line-height: 1; }
+.bingo .missing { color: var(--text-faint); border: 2px dashed var(--grid); }
+
 /* Match cards */
 .match { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 10px; }
 .match .text { flex: 1; min-width: 0; }
@@ -181,6 +206,12 @@ img[src$="#invert"] { filter: invert(1); }
   .trait { grid-template-columns: 1fr auto; gap: 2px 12px; }
   .trait .strip { grid-column: 1 / -1; grid-row: 2; margin: 4px 10px; }
   .trait .rank { grid-column: 1 / -1; }
+  .streak { grid-template-columns: 1fr auto; gap: 8px 12px; }
+  .streak .track { grid-column: 1 / -1; grid-row: 2; }
+  .bingo { gap: 4px; }
+  .bingo div { height: 52px; border-radius: 9px; }
+  .bingo b { font-size: 1.25rem; }
+  .bingo span { margin-top: 2px; font-size: .75rem; }
   .table-card { padding: 8px 10px; }
   .data-table .wide { display: none; }
   .data-table .team div { gap: 8px; }
@@ -577,9 +608,9 @@ def dna_tab(league, team_view, tables, team, seasons):
                              f"Wahrscheinlichkeit: {percent(r.Prob)}", f"{r.GoalsFor}:{r.GoalsAgainst}", "")
                             for r in group.itertuples()])
         if show_table:
-            data_table(["Gegner", "Datum", "Ort", "Ergebnis", "Wahrsch."], [
-                [f"<div>{crest(r.Opponent, 28)}<span>{escape(team_name(r.Opponent))}</span></div>", f"{r.Date:%d.%m.%Y}",
-                 "Heim" if r.IsHome else "Ausw.", f"{r.GoalsFor}:{r.GoalsAgainst}", percent(r.Prob)]
+            data_table(["Gegner", "Ergebnis", "Wahrsch."], [
+                [f"<div>{crest(r.Opponent, 28)}<span>{escape(team_name(r.Opponent))}"
+                 f"<small>{'Zu Hause' if r.IsHome else 'Auswärts'}, {r.Date:%d.%m.%Y}</small></span></div>", f"{r.GoalsFor}:{r.GoalsAgainst}", percent(r.Prob)]
                 for group in (wins, losses) for r in group.itertuples()])
         st.caption("Siege und Niederlagen, die nach den Wettquoten vor dem Spiel am unwahrscheinlichsten waren. Ergebnisse aus Vereinssicht.")
 
@@ -625,6 +656,94 @@ def twins_section(league, team_view, tables, team, color):
         level = f"{points}" if not result.tolerance else f"{max(points - result.tolerance, 0)} bis {points + result.tolerance}"
         st.caption(f"Grundlage: alle {len(same)} Teams dieser Liga, die nach {result.played} Spielen {level} Punkte hatten. "
                    "Ein Blick in die Geschichte, keine Prognose des Modells.")
+
+
+def records_tab(team_view, team):
+    games = team_view[team_view["Team"] == team]
+    playing = games["Season"].max() == team_view["Season"].max()
+
+    show_chart, show_table = section("Rekordspiele", "records")
+    matches = records.record_matches(games)
+    if show_chart:
+        columns = st.columns(2, gap="medium")
+        # Wins on the left, defeats on the right
+        for side, column in enumerate(columns):
+            with column:
+                match_cards([(m["Opponent"], label, f"{'Gegen' if m['IsHome'] else 'Bei'} {team_name(m['Opponent'])}, {m['Date']:%d.%m.%Y}",
+                              f"{m['GoalsFor']}:{m['GoalsAgainst']}", "") for label, m in matches[side::2]])
+    if show_table:
+        data_table(["Rekord", "Datum", "Ergebnis"], [
+            [f"<div><span>{label}<small>{escape(team_name(m['Opponent']))}</small></span></div>", f"{m['Date']:%d.%m.%Y}",
+             f"{m['GoalsFor']}:{m['GoalsAgainst']}"] for label, m in matches])
+    st.caption("Alle Spiele in dieser Liga seit 2005/06, Ergebnisse aus Vereinssicht. Bei gleich hohen Ergebnissen zählt das jüngste.")
+
+    show_chart, show_table = section("Serien", "streaks")
+    runs = records.streaks(games)
+    if show_chart:
+        rows = ""
+        for r in runs.itertuples():
+            current = r.Current if playing else 0
+            value = f"{current} <small>von {r.Record}</small>" if playing else f"{r.Record}"
+            width = current / r.Record * 100 if playing else 100
+            rows += (f'<div class="streak"><div><div class="name">{escape(r.Label)}</div>'
+                     f'<div class="note">Rekord: {r.From:%d.%m.%Y} bis {r.To:%d.%m.%Y}</div></div>'
+                     f'<div class="track"><div style="width:{width:.1f}%;background:{WIN if r.Good else LOSS}"></div></div>'
+                     f'<div class="value">{value}</div></div>')
+        st.html(f'<div style="padding:4px 20px;{CARD}">{rows}</div>')
+    if show_table:
+        data_table(["Serie", "Rekord", *(["Aktuell"] if playing else [])], [
+            [f"<div><span>{escape(r.Label)}<small>{r.From:%d.%m.%Y} bis {r.To:%d.%m.%Y}</small></span></div>", r.Record,
+             *([r.Current] if playing else [])] for r in runs.itertuples()])
+    st.caption(("Spiele in Folge: die aktuelle Serie im Verhältnis zum Rekord. " if playing else "Die längsten Serien, Spiele in Folge. ")
+               + "Serien laufen über die Sommerpause weiter, aber nicht über Saisons in einer anderen Liga.")
+
+    scoreline_section(records.scorelines(team_view, team), team)
+
+
+def scoreline_section(scores, team):
+    """Bingo card with all scorelines: the more frequent, the stronger the colour; missing ones stay empty."""
+    show_chart, show_table = section("Ergebnis-Bingo", "scorelines")
+    limit = records.GRID_GOALS
+    inside = (scores["GoalsFor"] <= limit) & (scores["GoalsAgainst"] <= limit)
+    grid = scores[inside].sort_values(["GoalsAgainst", "GoalsFor"])
+    missing = scores[scores["Count"] == 0]
+    common = scores.loc[scores["Count"].idxmax()]
+    figures = [("Abgehakt", f"{(grid['Count'] > 0).sum()}/{len(grid)}", f"Ergebnisse bis {limit}:{limit}"),
+               ("Häufigstes Ergebnis", f"{common['GoalsFor']}:{common['GoalsAgainst']}", f"{common['Count']}-mal")]
+    if missing["League"].max() > 0:
+        gap = missing.loc[missing["League"].idxmax()]
+        figures.append(("Größte Lücke", f"{gap['GoalsFor']}:{gap['GoalsAgainst']}",
+                        f"noch nie, in der Liga schon {gap['League']}-mal"))
+    figure_cards(figures)
+    if show_chart:
+        cells = ""
+        weakest, strongest = (25, 80) if theme().dark else (30, 100)  # white text needs a darker background
+        for r in grid.itertuples():
+            score = f"<b>{r.GoalsFor}:{r.GoalsAgainst}</b>"
+            if not r.Count:
+                cells += f'<div class="missing">{score}</div>'
+                continue
+            color = WIN if r.GoalsFor > r.GoalsAgainst else LOSS if r.GoalsFor < r.GoalsAgainst else DRAW
+            # Square root, so that rare scorelines remain distinguishable next to the most frequent one
+            strength = weakest + (strongest - weakest) * (r.Count / common["Count"]) ** 0.5
+            hint = f"Zuletzt am {r.LastDate:%d.%m.%Y} gegen {team_name(r.LastOpponent)}"
+            cells += (f'<div title="{escape(hint)}" style="background:color-mix(in srgb,{color} {strength:.0f}%,var(--card))">'
+                      f'{score}<span>{r.Count}×</span></div>')
+        st.space("small")
+        st.html(f'<div class="bingo">{cells}</div>')
+    if show_table:
+        seen = scores[scores["Count"] > 0].sort_values("Count", ascending=False, kind="stable")
+        data_table(["Ergebnis", "Anzahl", "Zuletzt", "Gegner"], [
+            [f"<div><span>{r.GoalsFor}:{r.GoalsAgainst}</span></div>", r.Count, f"{r.LastDate:%d.%m.%y}", f'<span class="text">{escape(team_name(r.LastOpponent))}</span>']
+            for r in seen.itertuples()])
+    notes = [f"Ergebnisse aus Sicht von {team_name(team)}, die eigenen Tore stehen vorn."]
+    if show_chart:
+        notes.append("Kräftige Felder kamen oft vor, gestrichelte noch nie.")
+        beyond = scores[~inside & (scores["Count"] > 0)]
+        if not beyond.empty:
+            notes.append("Außerhalb des Rasters: " + ", ".join(
+                f"{r.GoalsFor}:{r.GoalsAgainst}" + (f" ({r.Count}-mal)" if r.Count > 1 else "") for r in beyond.itertuples()) + ".")
+    st.caption(" ".join(notes))
 
 
 def metric_seasons(team_view, team, metric):
@@ -996,14 +1115,16 @@ def main():
         return
 
     page_header(team_name(team), crest(team, 80), clubs.get(team).primary)
-    overview, venues, traits, forecast, custom = st.tabs(
-        ["Übersicht", "Heim & auswärts", "DNA", "Prognose", "Baukasten"], key="tab", bind="query-params")
+    overview, venues, traits, record, forecast, custom = st.tabs(
+        ["Übersicht", "Heim & auswärts", "DNA", "Rekorde", "Prognose", "Baukasten"], key="tab", bind="query-params")
     with overview:
         overview_tab(league, team_view, tables, team)
     with venues:
         venue_tab(team_view, team, seasons)
     with traits:
         dna_tab(league, team_view, tables, team, seasons)
+    with record:
+        records_tab(team_view, team)
     with forecast:
         forecast_tab(league, matches, team_view, tables, team)
     with custom:

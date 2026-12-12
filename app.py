@@ -55,6 +55,15 @@ PAGE_STYLE = """<style>
   background: #ededeb; box-shadow: none;
 }
 [data-testid="stSelectbox"] [role="group"] { padding: 0 6px; }
+/* Select fields are for picking only: a pointer everywhere, no text cursor and no text selection */
+[data-testid="stSelectbox"] [role="group"], [data-testid="stSelectbox"] [role="group"] *,
+[role="listbox"] [role="option"] { cursor: pointer; }
+[data-testid="stSelectbox"] input { caret-color: transparent; user-select: none; }
+[data-testid="stSelectbox"] input::selection { background: transparent; }
+/* The arrow button covers the whole field, so that a click anywhere opens and closes the list */
+[data-testid="stSelectbox"] [role="group"] { position: relative; }
+[data-testid="stSelectbox"] [role="group"] button { position: static; }
+[data-testid="stSelectbox"] [role="group"] button::after { content: ""; position: absolute; inset: 0; }
 [data-testid="stSelectbox"] [role="group"]:hover, [data-testid="stSelectbox"] [role="group"]:focus-within,
 [data-testid="stButton"] button:hover { background: #e3e3e0; color: #191919; }
 [data-testid="stSelectbox"] input, [role="listbox"] [role="option"],
@@ -416,7 +425,8 @@ def forecast_tab(league, matches, team_view, team):
     left, right = st.columns(2)
     opponents = [t for t in current if t != team]
     default = opponents.index(max(opponents, key=ratings.get))  # the strongest rival
-    opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{league.code}_{team}")
+    opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{league.code}_{team}",
+                              filter_mode=None)
     venue = right.segmented_control("Spielort", ["Gesamt", "Heimspiel", "Auswärtsspiel"], default="Gesamt",
                                     required=True, width="stretch")
 
@@ -448,7 +458,7 @@ def forecast_tab(league, matches, team_view, team):
 
 
 def standings_tab(league, matches, tables, seasons):
-    season = st.selectbox("Saison", seasons[::-1], width=200, key=f"season_{league.code}")
+    season = st.selectbox("Saison", seasons[::-1], width=200, key=f"season_{league.code}", filter_mode=None)
     table = tables[tables["Season"] == season].set_index("Team")
     start = int(table["SeasonStart"].iloc[0])
     standings(table, league.relegation_from(start))
@@ -502,7 +512,7 @@ def main():
     with st.sidebar:
         st.title("anstoss")
         code = st.selectbox("Wettbewerb", list(LEAGUES), index=list(LEAGUES).index(config.LEAGUE),
-                            format_func=lambda c: str(LEAGUES[c]))
+                            format_func=lambda c: str(LEAGUES[c]), filter_mode=None)
     league = LEAGUES[code]
     try:
         matches, team_view, tables = load_data(code)
@@ -516,7 +526,7 @@ def main():
         view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", required=True, width="stretch")
         if view == "Verein":
             team = st.selectbox("Verein", teams, index=teams.index(preselected_club(code, teams, tables)),
-                                format_func=team_name)
+                                format_func=team_name, filter_mode=None)
             st.session_state["club"] = st.session_state["clubs"][code] = team
         if st.button("Daten aktualisieren", width="stretch"):
             load_data.clear(code)

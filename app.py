@@ -154,10 +154,14 @@ def crest(team, size):
 
 
 def league_logo():
-    """Only the red field of the square logo: the box cuts off the lettering in the bottom fifth."""
-    return (f'<img src="{escape(clubs.LEAGUE.crest)}" alt="" '
-            'style="width:80px;height:63px;object-fit:cover;object-position:top;flex:none;'
-            'clip-path:inset(1px round 12px)">')
+    """Red field of the league logo without the lettering below it.
+
+    The player almost touches the edge of the original field, so the field is
+    extended in the same red to leave room for the rounded corners.
+    """
+    return (f'<div style="flex:none;padding:5px;border-radius:12px;background:{clubs.LEAGUE.primary}">'
+            f'<img src="{escape(clubs.LEAGUE.crest)}" alt="" style="display:block;width:70px;height:55px;'
+            'object-fit:cover;object-position:top;clip-path:inset(1px)"></div>')
 
 
 def page_header(name, image, color):

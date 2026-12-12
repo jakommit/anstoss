@@ -1,4 +1,4 @@
-"""Picker dialog: choose a club or a league from a searchable, sortable grid with crests.
+"""Picker dialog: choose a club, league or season from a searchable, sortable grid with crests.
 
 `field()` shows the current choice as a button; clicking it opens the dialog. Searching and
 sorting run in the browser, so the list reacts to every key without a round trip to the server.

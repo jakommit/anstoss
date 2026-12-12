@@ -52,31 +52,18 @@ PAGE_STYLE = """<style>
 .stMain [role="tablist"] { gap: 1.5rem; }
 .stMain [role="tabpanel"] { padding-top: 2.5rem; }
 
-/* Controls: select, switch and button share height, radius, fill and font size, without borders */
-[data-testid="stSelectbox"] [role="group"],
+/* Controls: switch and button share height, radius, fill and font size, without borders */
 [data-testid="stButtonGroup"] [role="radiogroup"],
 [data-testid="stButton"] button {
   box-sizing: border-box; height: 44px; min-height: 44px; border: none; border-radius: 12px;
   background: var(--control); box-shadow: none;
 }
-[data-testid="stSelectbox"] [role="group"] { padding: 0 6px; }
-/* Select fields are for picking only: a pointer everywhere, no text cursor and no text selection */
-[data-testid="stSelectbox"] [role="group"], [data-testid="stSelectbox"] [role="group"] *,
-[role="listbox"] [role="option"] { cursor: pointer; }
-[data-testid="stSelectbox"] input { caret-color: transparent; user-select: none; }
-[data-testid="stSelectbox"] input::selection { background: transparent; }
-/* The arrow button covers the whole field, so that a click anywhere opens and closes the list */
-[data-testid="stSelectbox"] [role="group"] { position: relative; }
-[data-testid="stSelectbox"] [role="group"] button { position: static; }
-[data-testid="stSelectbox"] [role="group"] button::after { content: ""; position: absolute; inset: 0; }
-[data-testid="stSelectbox"] [role="group"]:hover, [data-testid="stSelectbox"] [role="group"]:focus-within,
 [data-testid="stButton"] button:hover { background: var(--control-hover); color: var(--text); }
-[data-testid="stSelectbox"] input, [role="listbox"] [role="option"],
 [data-testid="stButtonGroup"] button p, [data-testid="stButton"] button p { font-size: 1rem; }
 [data-testid="stWidgetLabel"] p { font-size: .95rem; }
 /* Streamlit spaces the labels differently per widget; stack both the same way so the fields line up */
-[data-testid="stSelectbox"], [data-testid="stButtonGroup"] { display: flex; flex-direction: column; gap: 6px; }
-[data-testid="stSelectbox"] > *, [data-testid="stButtonGroup"] > * { margin-top: 0; margin-bottom: 0; }
+[data-testid="stButtonGroup"] { display: flex; flex-direction: column; gap: 6px; }
+[data-testid="stButtonGroup"] > * { margin-top: 0; margin-bottom: 0; }
 
 /* Switch: the selected option is a raised pill inside the filled track */
 [data-testid="stButtonGroup"] [role="radiogroup"] { padding: 4px; gap: 4px; flex-wrap: nowrap; }
@@ -506,7 +493,12 @@ def forecast_tab(league, matches, team_view, tables, team):
 
 
 def standings_tab(league, matches, tables, seasons):
-    season = st.selectbox("Saison", seasons[::-1], width=200, key=f"season_{league.code}", filter_mode=None)
+    state = f"season_{league.code}"
+    season = st.session_state.get(state, seasons[-1])
+    winners = tables[tables["Pos"] == 1].set_index("Season")
+    with st.container(width=260):
+        picker.field("Saison", "season", season_item(season, winners.loc[season]), "Saison wählen",
+                     lambda: season_options(seasons, winners), lambda picked: st.session_state.update({state: picked}))
     table = tables[tables["Season"] == season].set_index("Team")
     start = int(table["SeasonStart"].iloc[0])
     standings(table, league.relegation_from(start))
@@ -594,6 +586,22 @@ def league_options():
             {"key": "name", "label": "A–Z", "groups": [
                 {"title": "", "ids": sorted(LEAGUES, key=lambda code: LEAGUES[code].name)}]},
         ],
+    }
+
+
+def season_item(season, winner):
+    """`winner` is the first row of the season's table: the final winner or the current leader."""
+    name = team_name(winner["Team"])
+    return {"id": season, "name": season, "note": f"1. Platz: {name}" if winner["Finished"] else f"Aktuell vorn: {name}",
+            "image": crest_url(winner["Team"]), "search": f"{name} {winner['Team']}"}
+
+
+def season_options(seasons, winners):
+    return {
+        "kind": "seasons", "placeholder": "Saison oder Verein suchen",
+        "items": [season_item(season, winners.loc[season]) for season in seasons],
+        "sorts": [{"key": "newest", "label": "Neueste zuerst", "groups": [{"title": "", "ids": seasons[::-1]}]},
+                  {"key": "oldest", "label": "Älteste zuerst", "groups": [{"title": "", "ids": seasons}]}],
     }
 
 

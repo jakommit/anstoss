@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 import streamlit as st
 
-from anstoss import charts, clubs, config, data, features, labels, model
+from anstoss import charts, clubs, config, data, features, model
 from anstoss.labels import team_name
 from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT, TEXT_SECONDARY, WIN, WIN_LIGHT
 
@@ -22,17 +22,15 @@ PAGE_STYLE = """<style>
 /* Sections: generous space above each heading, a little below it */
 .stMain [data-testid="stHeading"] { margin-top: 4.5rem; margin-bottom: .75rem; }
 
+/* Section heading centred on the switch beside it */
+[class*="st-key-section_"] { margin-bottom: .75rem; }
+.stMain [class*="st-key-section_"] [data-testid="stHeading"] { margin-bottom: .25rem; }
+
 /* Tabs: slightly larger than the default, with room before the content */
 .stMain [data-testid="stTabs"] { margin-top: 1rem; }
 .stMain [data-testid="stTab"], .stMain [data-testid="stTab"] p { font-size: .95rem; }
 .stMain [role="tablist"] { gap: 1.5rem; }
 .stMain [role="tabpanel"] { padding-top: 2.5rem; }
-
-/* Table toggles: quiet text links instead of full-width boxes */
-.stMain [data-testid="stExpander"] details { border: none; background: none; }
-.stMain [data-testid="stExpander"] summary { width: fit-content; padding-left: 0; color: #666; background: none; }
-.stMain [data-testid="stExpander"] summary:hover { color: #191919; }
-.stMain [data-testid="stExpanderDetails"] { padding-left: 0; padding-right: 0; }
 
 /* Controls: select, switch and button share height, radius, fill and font size, without borders */
 [data-testid="stSelectbox"] [role="group"],
@@ -59,25 +57,28 @@ PAGE_STYLE = """<style>
 }
 [data-testid="stButtonGroup"] [role="radio"]:hover { color: #191919; }
 [data-testid="stButtonGroup"] [role="radio"][aria-checked="true"] {
-  background: #fff; color: #191919; box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+  background: #fff !important; color: #191919; box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
 }
 [data-testid="stButtonGroup"] [role="radio"]:focus-visible,
 [data-testid="stButton"] button:focus-visible { outline: 2px solid #191919; outline-offset: 2px; }
 
-/* League table */
-.standings { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.standings th, .standings td { border: none; border-top: 1px solid #e6e6e6; padding: 10px 8px; text-align: right; }
-.standings th { border-top: none; color: #666; font-weight: 400; font-size: .85rem; }
-.standings .pos { width: 2rem; color: #666; }
-.standings .team { text-align: left; font-weight: 600; }
-.standings .team div { display: flex; align-items: center; gap: 12px; }
-.standings .points { font-family: Barlow Condensed, sans-serif; font-weight: 600; font-size: 1.35rem; }
-.standings th.points { font: inherit; font-size: .85rem; }
-.standings .relegation td { border-top: 2px dotted #e8474c; }
+/* Tables */
+.table-card { padding: 8px 20px; }
+.data-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.data-table th, .data-table td { border: none; border-top: 1px solid #e6e6e6; padding: 10px 8px; text-align: right; }
+.data-table th { border-top: none; color: #666; font-weight: 400; font-size: .85rem; }
+.data-table .pos { width: 2rem; color: #666; }
+.data-table .team { text-align: left; font-weight: 600; }
+.data-table .team div { display: flex; align-items: center; gap: 12px; }
+.data-table .points { font-family: Barlow Condensed, sans-serif; font-weight: 600; font-size: 1.35rem; }
+.data-table th.points { font: inherit; font-size: .85rem; }
+.data-table .relegation td { border-top: 2px dotted #e8474c; }
 
 @media (max-width: 640px) {
-  .standings .wide { display: none; }
-  .standings th, .standings td { padding: 10px 4px; }
+  .table-card { padding: 8px 10px; }
+  .data-table .wide { display: none; }
+  .data-table .team div { gap: 8px; }
+  .data-table th, .data-table td { padding: 10px 4px; }
   .stMain [data-testid="stHeading"] { margin-top: 3rem; }
   .stMain [role="tabpanel"] { padding-top: 1.5rem; }
 }
@@ -212,6 +213,25 @@ def team_comparison(team, opponent, rows):
             f'{head(team)}<span></span>{head(opponent)}</div>{body}</div>')
 
 
+def data_table(header, rows):
+    """Plain table: texts in `header`, HTML cells in `rows`. The first column holds the row label."""
+    head = "".join(f'<th{" class=team" if i == 0 else ""}>{escape(label)}</th>' for i, label in enumerate(header))
+    body = "".join("<tr>" + "".join(f'<td{" class=team" if i == 0 else ""}>{cell}</td>' for i, cell in enumerate(row))
+                   + "</tr>" for row in rows)
+    st.html(f'<div class="table-card" style="{CARD}"><table class="data-table"><thead><tr>{head}</tr></thead>'
+            f'<tbody>{body}</tbody></table></div>')
+
+
+def section(title, key):
+    """Heading with a switch beside it. Returns (show chart, show table); the chart is the default."""
+    with st.container(key=f"section_{key}"):
+        left, right = st.columns([3, 2], vertical_alignment="bottom")
+    left.subheader(title)
+    view = right.segmented_control(f"Darstellung: {title}", ["Grafik", "Tabelle", "Beides"], default="Grafik",
+                                   required=True, key=f"view_{key}", label_visibility="collapsed", width="stretch")
+    return view != "Tabelle", view != "Grafik"
+
+
 def standings(league_table):
     """League table with crests. Less important columns are hidden on small screens."""
     columns = [("Sp.", "Played", ""), ("S", "W", "wide"), ("U", "D", "wide"), ("N", "L", "wide"),
@@ -231,7 +251,7 @@ def standings(league_table):
         zone = ' class="relegation"' if row["Pos"] == RELEGATION_FROM else ""
         body += (f'<tr{zone}><td class="pos">{row["Pos"]}</td><td class="team"><div>{crest(team, 28)}'
                  f'<span>{escape(team_name(team))}</span></div></td>{cells}</tr>')
-    st.html(f'<div style="padding:8px 20px;{CARD}"><table class="standings"><thead><tr><th></th><th></th>{head}</tr>'
+    st.html(f'<div class="table-card" style="{CARD}"><table class="data-table"><thead><tr><th></th><th></th>{head}</tr>'
             f'</thead><tbody>{body}</tbody></table></div>')
 
 
@@ -273,11 +293,6 @@ def show(chart, height=320):
     )
 
 
-def table(df, label="Als Tabelle anzeigen", **kwargs):
-    with st.expander(label):
-        st.dataframe(df, **kwargs)
-
-
 def overview_tab(team_view, team, seasons):
     games = team_view[team_view["Team"] == team]
     positions = load_positions(team_view, team)
@@ -293,12 +308,16 @@ def overview_tab(team_view, team, seasons):
     figures.append(("1. Liga", f"{len(positions)}", f"{'Saison' if len(positions) == 1 else 'Saisons'} seit 2005/06"))
     figure_cards(figures)
 
-    st.subheader("Tabellenplatz je Saison")
-    show(charts.position_chart(positions, seasons, best["Season"] if best is not None else None, clubs.get(team).primary))
-    st.caption("Markiert sind die beste und die letzte Saison. "
-               "Abstiegszone: Plätze 16 bis 18, seit 2008/09 mit Relegation für Platz 16. "
-               "Lücken: Saisons außerhalb der 1. Liga.")
-    table(labels.localize(positions), hide_index=True)
+    show_chart, show_table = section("Tabellenplatz je Saison", "positions")
+    if show_chart:
+        show(charts.position_chart(positions, seasons, best["Season"] if best is not None else None,
+                                   clubs.get(team).primary))
+        st.caption("Markiert sind die beste und die letzte Saison. "
+                   "Abstiegszone: Plätze 16 bis 18, seit 2008/09 mit Relegation für Platz 16. "
+                   "Lücken: Saisons außerhalb der 1. Liga.")
+    if show_table:
+        data_table(["Saison", "Platz", "Spiele", "Diff.", "Punkte"], [
+            [r.Season, f"{r.Pos}.", r.Played, signed(r.GD, 0), r.Pts] for r in positions[::-1].itertuples()])
 
     opponents = games.groupby("Opponent").agg(
         Played=("Points", "size"),
@@ -311,22 +330,24 @@ def overview_tab(team_view, team, seasons):
         st.subheader("Lieblings- und Angstgegner")
         st.info(f"Noch kein Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06.")
         return
-    # With few opponents, split the list so that nobody shows up on both sides
-    favourites = opponents.head(min(TOP_OPPONENTS, (len(opponents) + 1) // 2))
-    bogeys = opponents.iloc[len(favourites):].tail(TOP_OPPONENTS).iloc[::-1]
-    left, right = st.columns(2, gap="medium")
-    with left:
-        st.subheader("Lieblingsgegner")
-        opponent_cards(favourites)
-    if not bogeys.empty:
-        with right:
-            st.subheader("Angstgegner")
-            opponent_cards(bogeys)
+    show_chart, show_table = section("Lieblings- und Angstgegner", "opponents")
+    if show_chart:
+        # With few opponents, split the list so that nobody shows up on both sides
+        favourites = opponents.head(min(TOP_OPPONENTS, (len(opponents) + 1) // 2))
+        bogeys = opponents.iloc[len(favourites):].tail(TOP_OPPONENTS).iloc[::-1]
+        for column, label, group in zip(st.columns(2, gap="medium"), ("Lieblingsgegner", "Angstgegner"),
+                                        (favourites, bogeys)):
+            if not group.empty:
+                with column:
+                    st.html(f'<div style="font-weight:600;font-size:1.15rem">{label}</div>')
+                    opponent_cards(group)
+    if show_table:
+        data_table(["Gegner", "Spiele", "S", "U", "N", "Pkt./Spiel"], [
+            [f"<div>{crest(name, 28)}<span>{escape(team_name(name))}</span></div>",
+             r.Played, r.Wins, r.Draws, r.Losses, number(r.PPG)]
+            for name, r in zip(opponents.index, opponents.itertuples())])
     st.caption(f"Sortiert nach Punkten pro Spiel, nur Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06. "
                f"Durchschnitt gegen alle Gegner: {number(games['Points'].mean())} Punkte pro Spiel.")
-    everyone = opponents.round(2).rename(index=team_name)
-    everyone.index.name = "Opponent"
-    table(labels.localize(everyone), label=f"Alle {len(opponents)} Gegner als Tabelle")
 
 
 def venue_tab(team_view, team, seasons):
@@ -351,12 +372,16 @@ def venue_tab(team_view, team, seasons):
                              ("Niederlagen", shares.get("L", 0), LOSS)])
             st.caption(f"{len(subset)} Spiele seit 2005/06")
 
-    st.subheader("Punkte pro Spiel je Saison")
+    show_chart, show_table = section("Punkte pro Spiel je Saison", "venues")
     ppg = games.groupby(["Season", "IsHome"])["Points"].mean().unstack().reindex(seasons)
     ppg = ppg.rename(columns={True: "Heim", False: "Auswärts"})[["Heim", "Auswärts"]]
     ppg.columns.name = None
-    show(charts.points_chart(ppg, clubs.get(team)))
-    table(ppg.dropna(how="all").round(2).rename_axis("Saison"))
+    if show_chart:
+        show(charts.points_chart(ppg, clubs.get(team)))
+    if show_table:
+        data_table(["Saison", "Heim", "Auswärts", "Unterschied"], [
+            [r.Index, number(r.Heim), number(r.Auswärts), signed(r.Heim - r.Auswärts, 2)]
+            for r in ppg.dropna()[::-1].itertuples()])
 
 
 def forecast_tab(matches, team_view, team):
@@ -371,7 +396,7 @@ def forecast_tab(matches, team_view, team):
     default = opponents.index("Bayern Munich") if "Bayern Munich" in opponents else 0
     opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{team}")
     venue = right.segmented_control("Spielort", ["Heimspiel", "Auswärtsspiel"], default="Heimspiel",
-                                    width="stretch") or "Heimspiel"
+                                    required=True, width="stretch")
     at_home = venue == "Heimspiel"
 
     home, away = (team, opponent) if at_home else (opponent, team)
@@ -415,13 +440,16 @@ def league_home_advantage_tab(matches):
     probability_bar([(name, overall[key], RESULT_COLORS[key]) for key, name in names.items()])
     st.caption("Alle Bundesliga-Spiele seit 2005/06.")
 
-    st.subheader("Spielausgänge je Saison")
-    long = counts.reset_index().melt("Season", var_name="Result", value_name="Count")
-    long["Share"] = shares.reset_index().melt("Season")["value"]
-    long["Order"] = long["Result"].map(list(names.values()).index)
-    show(charts.season_result_bars(long, {name: RESULT_COLORS[key] for key, name in names.items()}), height=380)
+    show_chart, show_table = section("Spielausgänge je Saison", "results")
+    if show_chart:
+        long = counts.reset_index().melt("Season", var_name="Result", value_name="Count")
+        long["Share"] = shares.reset_index().melt("Season")["value"]
+        long["Order"] = long["Result"].map(list(names.values()).index)
+        show(charts.season_result_bars(long, {name: RESULT_COLORS[key] for key, name in names.items()}), height=380)
+    if show_table:
+        data_table(["Saison", *names.values()], [
+            [season, *(f"{number(share, 1)} %" for share in row)] for season, row in shares[::-1].iterrows()])
     st.caption("2020/21 wurde fast komplett ohne Zuschauer gespielt. Die letzte Saison läuft eventuell noch.")
-    table(shares.round(1).rename_axis("Saison"))
 
 
 def main():
@@ -437,7 +465,7 @@ def main():
     teams = sorted(data.list_teams(matches), key=team_name)
     with st.sidebar:
         st.title("anstoss")
-        view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", width="stretch") or "Verein"
+        view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", required=True, width="stretch")
         if view == "Verein":
             # Remember the club outside the widget, which is reset while the league view is open
             remembered = st.session_state.get("club", config.TEAM)

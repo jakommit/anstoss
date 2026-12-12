@@ -6,12 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-import pandas as pd
 import streamlit as st
 
 from anstoss import charts, clubs, config, data, features, labels, model
 from anstoss.labels import team_name
-from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT_SECONDARY, WIN
+from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT, TEXT_SECONDARY, WIN
 
 HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
 FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
@@ -77,6 +76,12 @@ def number(value, digits=2):
     return f"{value:.{digits}f}".replace(".", ",")
 
 
+def signed(value):
+    """One decimal with an explicit sign, e.g. +0,4 or −0,6."""
+    text = number(abs(value), 1)
+    return text if text == "0,0" else ("+" if value > 0 else "−") + text
+
+
 def percent(value):
     return f"{value * 100:.0f} %"
 
@@ -132,6 +137,29 @@ def figure_cards(figures):
         f'<div style="font-size:3rem;line-height:1.15;{FIGURE_FONT}">{escape(value)}</div>'
         f'<div style="font-size:.85rem;color:{TEXT_SECONDARY}">{escape(note)}</div></div>'
         for label, value, note in figures) + '</div>')
+
+
+def team_comparison(home, away, rows):
+    """Two teams side by side. Rows are (label, note, home value, away value, home minus away)."""
+    grid = "display:grid;grid-template-columns:1fr minmax(120px,1.2fr) 1fr;align-items:center;text-align:center;gap:12px"
+
+    def head(team):
+        return ('<div style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;'
+                f'font-weight:600;line-height:1.2">{crest(team, 28)}<span>{escape(team_name(team))}</span></div>')
+
+    def value(text, leads):
+        # The weaker value steps back in grey; equal values both stay dark
+        return (f'<div style="font-size:2.5rem;line-height:1;color:{TEXT if leads else "#8a8a8a"};{FIGURE_FONT}">'
+                f'{escape(text)}</div>')
+
+    body = "".join(
+        f'<div style="{grid};padding:22px 0;border-top:1px solid {GRID}">{value(home_text, diff >= 0)}'
+        f'<div><div style="font-weight:600">{escape(label)}</div>'
+        f'<div style="font-size:.85rem;color:{TEXT_SECONDARY}">{escape(note)}</div></div>'
+        f'{value(away_text, diff <= 0)}</div>'
+        for label, note, home_text, away_text, diff in rows)
+    st.html(f'<div style="padding:4px 20px;{CARD}"><div style="{grid};padding:18px 0">'
+            f'{head(home)}<span></span>{head(away)}</div>{body}</div>')
 
 
 def opponent_cards(opponents):
@@ -276,12 +304,13 @@ def forecast_tab(matches, team_view, team):
     ])
 
     st.subheader("Grundlage der Prognose")
-    rows = []
-    for t in (home, away):
-        pts, gd = model.recent_form(team_view, t)
-        rows.append({"Team": team_name(t), "Elo-Rating": round(ratings[t]),
-                     "Punkte/Spiel (letzte 5)": number(pts, 1), "Tordifferenz/Spiel (letzte 5)": number(gd, 1)})
-    st.dataframe(pd.DataFrame(rows), hide_index=True)
+    (home_pts, home_gd), (away_pts, away_gd) = (model.recent_form(team_view, t) for t in (home, away))
+    team_comparison(home, away, [
+        ("Elo-Rating", "Spielstärke aus allen Spielen", f"{ratings[home]:.0f}", f"{ratings[away]:.0f}",
+         ratings[home] - ratings[away]),
+        ("Punkte pro Spiel", "letzte 5 Spiele", number(home_pts, 1), number(away_pts, 1), home_pts - away_pts),
+        ("Tordifferenz pro Spiel", "letzte 5 Spiele", signed(home_gd), signed(away_gd), home_gd - away_gd),
+    ])
     st.caption(f"In den letzten zwei abgeschlossenen Saisons lag das Modell bei {percent(scores['model'])} der Spiele richtig. "
                f"Immer auf Heimsieg zu tippen hätte {percent(scores['home'])} gebracht. "
                "Verletzungen, Sperren und Transfers kennt das Modell nicht.")

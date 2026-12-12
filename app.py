@@ -14,7 +14,7 @@ from anstoss import clubs, config, data, features, labels, model
 from anstoss.labels import team_name
 from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT_SECONDARY, WIN
 
-HEADING_FONT = "font-family:Asimovian,sans-serif;font-weight:400"
+HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
 FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
 MATCHES_PER_SEASON = 34
 MIN_MEETINGS = 10

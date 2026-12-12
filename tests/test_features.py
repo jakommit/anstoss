@@ -92,3 +92,16 @@ def test_fixture_prediction(matches):
 def test_every_club_has_a_name_and_a_crest():
     assert set(labels.TEAM_NAMES) == set(clubs.CLUBS)
     assert all(club.crest.startswith("https://") for club in clubs.CLUBS.values())
+
+
+@pytest.mark.parametrize("digits", [0, 1])
+@pytest.mark.parametrize("shares", [(0.104, 0.194, 0.702), (1, 1, 1), (0.105, 0.195, 0.7), (1, 0, 0), (143, 78, 85)])
+def test_rounded_percentages_add_up_to_100(shares, digits):
+    rounded = labels.rounded_percentages(shares, digits)
+    assert sum(rounded) == pytest.approx(100)
+    for value, share in zip(rounded, shares):
+        assert abs(value - share / sum(shares) * 100) < 10**-digits
+
+
+def test_rounded_percentages_without_matches():
+    assert labels.rounded_percentages([0, 0, 0]) == [0, 0, 0]

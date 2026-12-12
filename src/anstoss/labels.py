@@ -6,6 +6,8 @@ they are shown, so switching the UI language later means editing this file.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import pandas as pd
 
 COLUMNS = {
@@ -99,3 +101,22 @@ TEAM_NAMES = {
 def team_name(team: str) -> str:
     """Display name of a team; unknown teams keep the spelling from the data."""
     return TEAM_NAMES.get(team, team)
+
+
+def rounded_percentages(shares: Iterable[float], digits: int = 0) -> list[float]:
+    """Shares of one whole as percentages that add up to exactly 100 after rounding.
+
+    Largest remainder method: round everything down, then hand the missing
+    units to the values that lost the most. No value moves by a full unit.
+    """
+    shares = list(shares)
+    total = sum(shares)
+    if not total:
+        return [0.0] * len(shares)
+    units = [share / total * 100 * 10**digits for share in shares]
+    rounded = [int(unit) for unit in units]
+    missing = 100 * 10**digits - sum(rounded)
+    by_remainder = sorted(range(len(units)), key=lambda i: units[i] - rounded[i], reverse=True)
+    for i in by_remainder[:missing]:
+        rounded[i] += 1
+    return [value / 10**digits for value in rounded]

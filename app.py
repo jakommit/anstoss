@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 import streamlit as st
 
 from anstoss import charts, clubs, config, data, features, model
-from anstoss.labels import team_name
+from anstoss.labels import rounded_percentages, team_name
 from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT, TEXT_SECONDARY, WIN, WIN_LIGHT
 
 HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
@@ -183,12 +183,13 @@ def fixture_header(team, opponent):
 def probability_bar(segments):
     """Segmented bar with a legend that carries the exact values."""
     bar = "".join(f'<div style="flex:{p:.4f} 0 0;background:{color};border-radius:5px"></div>' for _, p, color in segments)
+    percentages = rounded_percentages(p for _, p, _ in segments)
     legend = "".join(
         '<div style="display:flex;flex-direction:column;gap:2px">'
         '<span style="display:flex;align-items:center;gap:8px">'
         f'<i style="width:12px;height:12px;border-radius:3px;background:{color}"></i>{escape(name)}</span>'
-        f'<span style="font-size:2.75rem;line-height:1.1;{FIGURE_FONT}">{percent(p)}</span></div>'
-        for name, p, color in segments)
+        f'<span style="font-size:2.75rem;line-height:1.1;{FIGURE_FONT}">{value:.0f} %</span></div>'
+        for (name, _, color), value in zip(segments, percentages))
     st.html('<div style="display:flex;gap:3px;height:32px">' + bar + '</div>'
             '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding-top:14px">'
             + legend + '</div>')
@@ -455,7 +456,7 @@ def standings_tab(matches, team_view, seasons):
 def league_home_advantage_tab(matches):
     names = {"H": "Heimsieg", "D": "Remis", "A": "Auswärtssieg"}
     counts = matches.groupby("Season")["FTR"].value_counts().unstack()[list(names)].rename(columns=names)
-    shares = counts.div(counts.sum(axis=1), axis=0) * 100
+    shares = counts.astype(float).apply(rounded_percentages, axis=1, result_type="broadcast", digits=1)
     overall = matches["FTR"].value_counts(normalize=True)
 
     probability_bar([(name, overall[key], RESULT_COLORS[key]) for key, name in names.items()])

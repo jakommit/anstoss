@@ -18,6 +18,7 @@ HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
 FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
 MATCHES_PER_SEASON = 34
 MIN_MEETINGS = 10
+TOP_OPPONENTS = 5
 GERMAN_NUMBERS = {"number": {"decimal": ",", "thousands": ".", "grouping": [3], "currency": ["", " €"]}}
 
 
@@ -99,22 +100,43 @@ def probability_bar(segments):
             + legend + '</div>')
 
 
-def result_bars(df, category, count, colors, *, horizontal=False):
-    """100 % stacked bars of match results. `df` needs the columns Result, Order and Share."""
-    cat_title = "Gegner" if horizontal else "Saison"
-    cat = dict(title=None, sort=None)
-    share = dict(stack="zero", title="Anteil der Spiele (%)", scale=alt.Scale(domain=[0, 100], nice=False))
-    if horizontal:
-        position = {"y": alt.Y(f"{category}:N", axis=alt.Axis(labelLimit=260), **cat), "x": alt.X("Share:Q", **share)}
-    else:
-        position = {"x": alt.X(f"{category}:N", axis=alt.Axis(labelAngle=-45), **cat), "y": alt.Y("Share:Q", **share)}
+def season_result_bars(df, colors):
+    """100 % stacked columns per season. `df` needs the columns Season, Result, Order, Count and Share."""
     return alt.Chart(df).mark_bar(stroke="white", strokeWidth=2, cornerRadius=4).encode(
-        **position,
+        x=alt.X("Season:N", title=None, sort=None, axis=alt.Axis(labelAngle=-45)),
+        y=alt.Y("Share:Q", stack="zero", title="Anteil der Spiele (%)", scale=alt.Scale(domain=[0, 100], nice=False)),
         color=alt.Color("Result:N", sort=None, scale=alt.Scale(domain=list(colors), range=list(colors.values()))),
         order=alt.Order("Order:Q"),
-        tooltip=[alt.Tooltip(f"{category}:N", title=cat_title), alt.Tooltip("Result:N", title="Ergebnis"),
-                 alt.Tooltip(f"{count}:Q", title="Spiele"), alt.Tooltip("Share:Q", title="Anteil (%)", format=".1f")],
+        tooltip=[alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Result:N", title="Ergebnis"),
+                 alt.Tooltip("Count:Q", title="Spiele"), alt.Tooltip("Share:Q", title="Anteil (%)", format=".1f")],
     )
+
+
+def opponent_cards(opponents):
+    """One card per opponent: crest, slim win/draw/loss bar, counts and points per game."""
+    cards = []
+    for team, row in opponents.iterrows():
+        results = [(int(row["Wins"]), "Sieg", "Siege", WIN), (int(row["Draws"]), "Remis", "Remis", DRAW),
+                   (int(row["Losses"]), "Niederlage", "Niederlagen", LOSS)]
+        bar = "".join(f'<div style="flex:{n} 0 0;background:{color};border-radius:99px"></div>'
+                      for n, _, _, color in results if n)
+        counts = "".join(
+            '<span style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap">'
+            f'<i style="width:7px;height:7px;border-radius:50%;background:{color}"></i>{n} {one if n == 1 else many}</span>'
+            for n, one, many, color in results)
+        cards.append(
+            '<div style="display:flex;align-items:center;gap:16px;padding:14px 18px;margin-bottom:10px;'
+            f'border:1px solid {GRID};border-radius:16px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)">'
+            f'{crest(team, 44)}'
+            '<div style="flex:1;min-width:0">'
+            f'<div style="font-weight:600;font-size:1.05rem;line-height:1.3">{escape(team_name(team))}</div>'
+            f'<div style="display:flex;gap:3px;height:8px;margin:7px 0">{bar}</div>'
+            f'<div style="display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.85rem;color:{TEXT_SECONDARY}">{counts}</div>'
+            '</div>'
+            '<div style="text-align:right;flex:none;min-width:58px">'
+            f'<div style="font-size:2.1rem;line-height:1;{FIGURE_FONT}">{number(row["PPG"])}</div>'
+            f'<div style="font-size:.75rem;color:{TEXT_SECONDARY}">Pkt./Spiel</div></div></div>')
+    st.html("".join(cards))
 
 
 def show(chart, height=320):
@@ -127,8 +149,8 @@ def show(chart, height=320):
     )
 
 
-def table(df, **kwargs):
-    with st.expander("Als Tabelle anzeigen"):
+def table(df, label="Als Tabelle anzeigen", **kwargs):
+    with st.expander(label):
         st.dataframe(df, **kwargs)
 
 
@@ -195,7 +217,6 @@ def club_tab(team_view, team, seasons):
     show(season_lines(long, "PPG", "Punkte pro Spiel", ".2f", {"Heim": club.primary, "Auswärts": club.secondary}, [0, 3]))
     table(ppg.dropna(how="all").round(2).rename_axis("Saison"))
 
-    st.subheader("Lieblings- und Angstgegner")
     opponents = games.groupby("Opponent").agg(
         Played=("Points", "size"),
         Wins=("Result", lambda r: (r == "W").sum()),
@@ -204,21 +225,25 @@ def club_tab(team_view, team, seasons):
         PPG=("Points", "mean"),
     ).query("Played >= @MIN_MEETINGS").sort_values("PPG", ascending=False)
     if opponents.empty:
+        st.subheader("Lieblings- und Angstgegner")
         st.info(f"Noch kein Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06.")
         return
-    opponents.index = opponents.index.map(team_name)
-    opponents.index.name = "Opponent"
-    colors = {"Siege": WIN, "Remis": DRAW, "Niederlagen": LOSS}
-    long = opponents.reset_index().rename(columns=labels.COLUMNS)
-    long["Label"] = [f"{name}  ·  {number(ppg)}" for name, ppg in zip(long["Gegner"], long["PPG"])]
-    long = long.melt(["Label", "Spiele"], list(colors), var_name="Result", value_name="Count")
-    long["Share"] = long["Count"] / long["Spiele"] * 100
-    long["Order"] = long["Result"].map(list(colors).index)
-    show(result_bars(long, "Label", "Count", colors, horizontal=True), height=26 * len(opponents) + 80)
-    st.caption("Die Zahl hinter dem Gegner sind die Punkte pro Spiel, danach ist auch sortiert. "
-               f"Nur Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06. "
+    # With few opponents, split the list so that nobody shows up on both sides
+    favourites = opponents.head(min(TOP_OPPONENTS, (len(opponents) + 1) // 2))
+    bogeys = opponents.iloc[len(favourites):].tail(TOP_OPPONENTS).iloc[::-1]
+    left, right = st.columns(2, gap="medium")
+    with left:
+        st.subheader("Lieblingsgegner")
+        opponent_cards(favourites)
+    if not bogeys.empty:
+        with right:
+            st.subheader("Angstgegner")
+            opponent_cards(bogeys)
+    st.caption(f"Sortiert nach Punkten pro Spiel, nur Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06. "
                f"Durchschnitt gegen alle Gegner: {number(games['Points'].mean())} Punkte pro Spiel.")
-    table(labels.localize(opponents.round(2)))
+    everyone = opponents.round(2).rename(index=team_name)
+    everyone.index.name = "Opponent"
+    table(labels.localize(everyone), label=f"Alle {len(opponents)} Gegner als Tabelle")
 
 
 def home_advantage_tab(matches):
@@ -234,7 +259,7 @@ def home_advantage_tab(matches):
     long = counts.reset_index().melt("Season", var_name="Result", value_name="Count")
     long["Share"] = shares.reset_index().melt("Season")["value"]
     long["Order"] = long["Result"].map(list(names.values()).index)
-    show(result_bars(long, "Season", "Count", {name: RESULT_COLORS[key] for key, name in names.items()}), height=380)
+    show(season_result_bars(long, {name: RESULT_COLORS[key] for key, name in names.items()}), height=380)
     st.caption("2020/21 wurde fast komplett ohne Zuschauer gespielt. Die letzte Saison läuft eventuell noch.")
     table(shares.round(1).rename_axis("Saison"))
 

@@ -10,6 +10,8 @@ from collections.abc import Iterable
 
 import pandas as pd
 
+from . import clubs
+
 COLUMNS = {
     # league table / team positions
     "Pos": "Platz",
@@ -55,52 +57,9 @@ def localize_series(s: pd.Series) -> pd.Series:
     return out
 
 
-# Full club names for every team, so that the naming style is the same everywhere
-TEAM_NAMES = {
-    "Aachen": "Alemannia Aachen",
-    "Augsburg": "FC Augsburg",
-    "Bayern Munich": "FC Bayern München",
-    "Bielefeld": "Arminia Bielefeld",
-    "Bochum": "VfL Bochum",
-    "Braunschweig": "Eintracht Braunschweig",
-    "Cottbus": "Energie Cottbus",
-    "Darmstadt": "SV Darmstadt 98",
-    "Dortmund": "Borussia Dortmund",
-    "Duisburg": "MSV Duisburg",
-    "Ein Frankfurt": "Eintracht Frankfurt",
-    "Elversberg": "SV Elversberg",
-    "FC Koln": "1. FC Köln",
-    "Fortuna Dusseldorf": "Fortuna Düsseldorf",
-    "Freiburg": "SC Freiburg",
-    "Greuther Furth": "SpVgg Greuther Fürth",
-    "Hamburg": "Hamburger SV",
-    "Hannover": "Hannover 96",
-    "Hansa Rostock": "Hansa Rostock",
-    "Heidenheim": "1. FC Heidenheim",
-    "Hertha": "Hertha BSC",
-    "Hoffenheim": "TSG Hoffenheim",
-    "Holstein Kiel": "Holstein Kiel",
-    "Ingolstadt": "FC Ingolstadt 04",
-    "Kaiserslautern": "1. FC Kaiserslautern",
-    "Karlsruhe": "Karlsruher SC",
-    "Leverkusen": "Bayer 04 Leverkusen",
-    "M'gladbach": "Borussia Mönchengladbach",
-    "Mainz": "1. FSV Mainz 05",
-    "Nurnberg": "1. FC Nürnberg",
-    "Paderborn": "SC Paderborn 07",
-    "RB Leipzig": "RB Leipzig",
-    "Schalke 04": "FC Schalke 04",
-    "St Pauli": "FC St. Pauli",
-    "Stuttgart": "VfB Stuttgart",
-    "Union Berlin": "1. FC Union Berlin",
-    "Werder Bremen": "SV Werder Bremen",
-    "Wolfsburg": "VfL Wolfsburg",
-}
-
-
 def team_name(team: str) -> str:
     """Display name of a team; unknown teams keep the spelling from the data."""
-    return TEAM_NAMES.get(team, team)
+    return clubs.get(team).name
 
 
 def rounded_percentages(shares: Iterable[float], digits: int = 0) -> list[float]:

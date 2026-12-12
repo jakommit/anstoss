@@ -1,7 +1,10 @@
+import json
+import re
+
 import pandas as pd
 import pytest
 
-from anstoss import clubs, data, features, labels, model
+from anstoss import clubs, data, features, labels, leagues, model
 
 
 @pytest.fixture
@@ -89,9 +92,48 @@ def test_fixture_prediction(matches):
     assert sum(p.values()) == pytest.approx(1)
 
 
-def test_every_club_has_a_name_and_a_crest():
-    assert set(labels.TEAM_NAMES) == set(clubs.CLUBS)
-    assert all(club.crest.startswith("https://") for club in clubs.CLUBS.values())
+def test_club_reference():
+    names = [club.name for club in clubs.CLUBS.values()]
+    assert len(names) == len(set(names))
+    for club in clubs.CLUBS.values():
+        assert club.crest is None or club.crest.startswith("https://")
+        assert re.fullmatch("#[0-9a-f]{6}", club.primary) and re.fullmatch("#[0-9a-f]{6}", club.secondary)
+
+
+def test_official_tables_use_known_clubs_and_are_consistent():
+    tables = json.loads(leagues.TABLES_FILE.read_text(encoding="utf-8"))
+    assert set(tables) <= set(leagues.LEAGUES)
+    for seasons in tables.values():
+        for rows in seasons.values():
+            assert {row[0] for row in rows} <= set(clubs.CLUBS)
+            assert len({row[0] for row in rows}) == len(rows)
+            assert all(points <= 3 * won + drawn for _, won, drawn, _, _, _, points in rows)
+
+
+def test_relegation_zone_changes_over_time():
+    ligue_1 = leagues.LEAGUES["F1"]
+    assert [ligue_1.relegation_from(year) for year in (2005, 2018, 2022, 2026)] == [18, 18, 17, 16]
+
+
+def test_head_to_head_decides_before_goal_difference():
+    rows = [("A", "B", 1, 0), ("B", "A", 0, 0), ("A", "C", 0, 1), ("C", "A", 0, 0), ("B", "C", 5, 0), ("C", "B", 0, 0)]
+    df = pd.DataFrame(rows, columns=["HomeTeam", "AwayTeam", "FTHG", "FTAG"])
+    df = df.assign(Date=pd.Timestamp("2030-08-01"), SeasonStart=2030, Season="2030/31", MatchId=df.index)
+    view = features.to_team_view(df)
+    # All three have 5 points; the deduction leaves only A and B level
+    rules = leagues.League("X", "", "", "", "", {2005: 3}, head_to_head=True, deductions={(2030, "C"): 1})
+    by_rules = features.league_table(view, "2030/31", rules)
+    assert list(features.league_table(view, "2030/31").index)[0] == "B"  # better goal difference
+    assert list(by_rules.index) == ["A", "B", "C"]                       # A won the direct comparison
+    assert by_rules.loc["C", "Pts"] == 4
+
+
+def test_rows_with_surplus_fields_are_kept(tmp_path):
+    path = tmp_path / "D1_0708.csv"
+    path.write_text("Div,Date,HomeTeam,AwayTeam,FTHG,FTAG,FTR\n"
+                    "D1,10/08/07,Mainz ,Dortmund,1,0,H\nD1,11/08/07,Dortmund,Mainz,2,2,D,,\n")
+    loaded = data.load_matches("D1", raw_dir=tmp_path)
+    assert list(loaded["HomeTeam"]) == ["Mainz", "Dortmund"]
 
 
 @pytest.mark.parametrize("digits", [0, 1])

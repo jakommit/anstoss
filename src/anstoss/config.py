@@ -10,5 +10,5 @@ TEAM = "Mainz"                    # name as it appears in the data
 TEAM_DISPLAY = "1. FSV Mainz 05"  # name used in charts and output
 
 # Data scope
-LEAGUE = "D1"         # D1 = Bundesliga, D2 = 2. Bundesliga
+LEAGUE = "D1"         # see leagues.py for all codes, e.g. D2 = 2. Bundesliga, E0 = Premier League
 FIRST_SEASON = 2005   # first season (start year) to load

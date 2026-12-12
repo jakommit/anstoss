@@ -9,6 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .leagues import League, official_table
+
 POINTS = {"W": 3, "D": 1, "L": 0}
 
 
@@ -50,9 +52,22 @@ def to_team_view(matches: pd.DataFrame) -> pd.DataFrame:
     return view.sort_values(["Date", "MatchId", "IsHome"], ascending=[True, True, False]).reset_index(drop=True)
 
 
-def league_table(team_view: pd.DataFrame, season: str) -> pd.DataFrame:
-    """Final table (or current standings) of a season."""
+def league_table(team_view: pd.DataFrame, season: str, league: League | None = None) -> pd.DataFrame:
+    """Final table (or current standings) of a season.
+
+    With a `league`, its rules apply: points deductions, head-to-head
+    tie-breaker, and the official final table where one is on file.
+    """
     s = team_view[team_view["Season"] == season]
+    start = int(s["SeasonStart"].iloc[0])
+    official = official_table(league.code, start) if league else None
+    if official:
+        table = pd.DataFrame(official, columns=["Team", "W", "D", "L", "GF", "GA", "Pts"]).set_index("Team")
+        table.insert(0, "Played", table["W"] + table["D"] + table["L"])
+        table["GD"] = table["GF"] - table["GA"]
+        table.insert(0, "Pos", range(1, len(table) + 1))
+        return table
+
     table = s.groupby("Team").agg(
         Played=("Points", "size"),
         W=("Result", lambda r: (r == "W").sum()),
@@ -63,23 +78,50 @@ def league_table(team_view: pd.DataFrame, season: str) -> pd.DataFrame:
         Pts=("Points", "sum"),
     )
     table["GD"] = table["GF"] - table["GA"]
-    table = table.sort_values(["Pts", "GD", "GF"], ascending=False)
+    if league:
+        for (year, team), points in league.deductions.items():
+            if year == start and team in table.index:
+                table.loc[team, "Pts"] -= points
+    table["H2HPts"] = table["H2HGD"] = 0
+    if league and league.head_to_head:
+        for _, tied in table.groupby("Pts"):
+            duels = s[s["Team"].isin(tied.index) & s["Opponent"].isin(tied.index)]
+            # The direct comparison only counts once all matches between the tied teams are played
+            if len(tied) > 1 and len(duels) == 2 * len(tied) * (len(tied) - 1):
+                by_team = duels.groupby("Team")
+                table.loc[tied.index, "H2HPts"] = by_team["Points"].sum()
+                table.loc[tied.index, "H2HGD"] = by_team["GoalsFor"].sum() - by_team["GoalsAgainst"].sum()
+    table = table.sort_values(["Pts", "H2HPts", "H2HGD", "GD", "GF"], ascending=False)
+    table = table.drop(columns=["H2HPts", "H2HGD"])
     table.insert(0, "Pos", range(1, len(table) + 1))
     return table
 
 
-def team_positions(team_view: pd.DataFrame, team: str) -> pd.DataFrame:
-    """A team's league position and points for every season."""
-    rows = []
+def is_finished(team_view: pd.DataFrame, season: str) -> bool:
+    """True once every team has played every other team twice, or when a later season exists.
+
+    The second case covers seasons that were cut short, such as 2019/20.
+    """
+    if season != team_view["Season"].max():
+        return True
+    played = team_view.loc[team_view["Season"] == season, "Team"].value_counts()
+    return bool((played == 2 * (len(played) - 1)).all())
+
+
+def season_tables(team_view: pd.DataFrame, league: League | None = None) -> pd.DataFrame:
+    """Tables of all seasons below each other, with the columns Season, Team, Teams (league size) and Finished."""
+    tables = []
     for season in sorted(team_view["Season"].unique()):
-        table = league_table(team_view, season)
-        if team in table.index:
-            r = table.loc[team]
-            rows.append({
-                "Season": season, "Pos": int(r["Pos"]), "Pts": int(r["Pts"]),
-                "Played": int(r["Played"]), "GD": int(r["GD"]),
-            })
-    return pd.DataFrame(rows)
+        table = league_table(team_view, season, league).rename_axis("Team").reset_index()
+        tables.append(table.assign(Season=season, SeasonStart=int(season[:4]), Teams=len(table), Finished=is_finished(team_view, season)))
+    return pd.concat(tables, ignore_index=True)
+
+
+def team_positions(team_view: pd.DataFrame, team: str, league: League | None = None) -> pd.DataFrame:
+    """A team's league position and points for every season."""
+    tables = season_tables(team_view, league)
+    columns = ["Season", "Pos", "Pts", "Played", "GD"]
+    return tables.loc[tables["Team"] == team, columns].reset_index(drop=True)
 
 
 def add_rolling_form(team_view: pd.DataFrame, window: int = 5) -> pd.DataFrame:

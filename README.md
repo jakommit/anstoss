@@ -1,7 +1,17 @@
 # anstoss
 
-Club-agnostic football data analysis and match predictions, currently using Bundesliga data.
-The club in focus is a setting. The default is Mainz 05, and it can be changed in one place.
+Club-agnostic football data analysis and match predictions for 13 European leagues:
+
+| Country | Leagues |
+|---|---|
+| Germany | Bundesliga, 2. Bundesliga |
+| England | Premier League, Championship, League One, League Two |
+| Spain | La Liga, Segunda División |
+| Italy | Serie A, Serie B |
+| France | Ligue 1, Ligue 2 |
+| Portugal | Liga Portugal |
+
+The dashboard covers all of them since 2005/06. The notebooks look at one club, which is a setting (default: Mainz 05).
 
 Guiding questions:
 
@@ -16,7 +26,7 @@ In `src/anstoss/config.py`:
 ```python
 TEAM = "Mainz"                    # name as it appears in the data
 TEAM_DISPLAY = "1. FSV Mainz 05"  # name used in charts
-LEAGUE = "D1"              # D1 = Bundesliga, D2 = 2. Bundesliga
+LEAGUE = "D1"              # all codes are listed in src/anstoss/leagues.py
 FIRST_SEASON = 2005
 ```
 
@@ -25,9 +35,21 @@ For a one-off comparison, `TEAM` can also be overridden in the first code cell o
 
 ## Data source
 
-[football-data.co.uk](https://www.football-data.co.uk/germanym.php): one CSV per season and league with results,
-shots, cards and betting odds. `data.download_seasons()` downloads them into `data/raw/` (`D1_2425.csv`, `D2_2425.csv`, …).
+[football-data.co.uk](https://www.football-data.co.uk/data.php): one CSV per season and league with results,
+shots, cards and betting odds. `data.download_seasons()` downloads them into `data/raw/` (`D1_2425.csv`, `E0_2425.csv`, …).
 They are **not** checked into the Git repo.
+
+Match results alone do not give the right final table in every season: associations deduct points, award matches
+afterwards, and some seasons were cut short. `src/anstoss/reference/tables.json` therefore holds the official final
+table wherever it differs from the computed one. Sources are ESPN's public API and, for deductions missing there,
+Wikipedia.
+
+**Once a season**, after all leagues have finished:
+
+1. `uv run python scripts/build_tables.py` to rebuild the official tables
+2. In `src/anstoss/leagues.py`: check the relegation places and update `deductions` for the running season.
+   Deductions are not part of the match data, so new ones have to be added there by hand.
+3. Add promoted clubs that are new to the data to `src/anstoss/reference/clubs.csv`
 
 ## Setup (macOS)
 
@@ -56,13 +78,16 @@ notebooks/
   02_baseline_model.ipynb  Elo + rolling form → predict H/D/A, compare with bookmakers
 src/anstoss/
   charts.py        dashboard charts
-  clubs.py         crest and chart colours per club
+  clubs.py         name, crest and chart colours per club (reads reference/clubs.csv)
   config.py        club, league, time range
   data.py          downloading and loading the data
   features.py      team view, league tables, rolling form, Elo rating (for all teams)
   labels.py        German display labels for tables and team names
+  leagues.py       supported leagues: logos, relegation places, tie-breakers, points deductions
   model.py         outcome model and fixture predictions
   plotting.py      consistent plot style
+  reference/       clubs.csv and the official final tables
+scripts/           build_tables.py: compares computed tables with the official ones
 tests/             small tests for the feature logic
 reports/figures/   exported charts (club charts carry the team name in the file name)
 ```

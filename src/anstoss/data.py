@@ -1,8 +1,10 @@
-"""Download and load Bundesliga data from football-data.co.uk.
+"""Download and load league data from football-data.co.uk.
 
 There is one CSV file per season, e.g.
 https://www.football-data.co.uk/mmz4281/2425/D1.csv  (Bundesliga, season 2024/25)
-https://www.football-data.co.uk/mmz4281/2425/D2.csv  (2. Bundesliga)
+https://www.football-data.co.uk/mmz4281/2425/E0.csv  (Premier League)
+
+The codes of all supported leagues are listed in leagues.py.
 
 Key columns in the source files:
     Date, HomeTeam, AwayTeam   date and teams
@@ -15,9 +17,12 @@ Key columns in the source files:
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
+import io
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -35,6 +40,13 @@ KEEP_COLUMNS = [
     "HS", "AS", "HST", "AST", "HC", "AC", "HY", "AY", "HR", "AR",
     "B365H", "B365D", "B365A",
 ]
+
+
+# Clubs that the source spells differently from season to season
+TEAM_ALIASES = {
+    "Leonesa": "Cultural Leonesa",
+    "Est Amadora": "Estrela",
+}
 
 
 def season_code(start_year: int) -> str:
@@ -59,40 +71,53 @@ def download_seasons(
     last: int | None = None,
     force: bool = False,
 ) -> list[Path]:
-    """Download a league's CSVs (D1/D2) into data/raw/.
+    """Download a league's CSVs into data/raw/.
 
     Existing files are skipped, except for the current season (which changes
     every week) or when force=True.
     """
     last = last if last is not None else current_season_start()
     RAW_DIR.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for year in range(first, last + 1):
+
+    def download(year: int) -> Path | None:
         code = season_code(year)
         target = RAW_DIR / f"{league}_{code}.csv"
-        is_current = year == current_season_start()
-        if target.exists() and not force and not is_current:
-            paths.append(target)
-            continue
+        if target.exists() and not force and year != current_season_start():
+            return target
         url = BASE_URL.format(code=code, league=league)
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 target.write_bytes(response.read())
-            print(f"✓ {league} {season_label(year)} geladen")
-            paths.append(target)
-        except urllib.error.URLError as err:
+        except (urllib.error.URLError, TimeoutError) as err:
             print(f"✗ {league} {season_label(year)} nicht verfügbar ({err})")
-    return paths
+            return None
+        print(f"✓ {league} {season_label(year)} geladen")
+        return target
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return [path for path in pool.map(download, range(first, last + 1)) if path]
 
 
 def _read_csv(path: Path) -> pd.DataFrame:
-    for encoding in ("utf-8-sig", "latin-1"):
-        try:
-            return pd.read_csv(path, encoding=encoding, on_bad_lines="skip")
-        except UnicodeDecodeError:
-            continue
-    raise ValueError(f"Konnte {path} nicht lesen")
+    """Read one source file.
+
+    Some rows of 2007/08 have more fields than the header. pandas would drop
+    them, which silently loses matches, so the csv module does the parsing.
+    """
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+    rows = [{column: row.get(column) for column in KEEP_COLUMNS if column in row}
+            for row in csv.DictReader(io.StringIO(text))]
+    df = pd.DataFrame(rows).replace("", pd.NA)
+    for column in df.columns.difference(["Date", "HomeTeam", "AwayTeam", "FTR"]):
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    for column in ["HomeTeam", "AwayTeam"]:
+        df[column] = df[column].str.strip().replace(TEAM_ALIASES)
+    return df
 
 
 def load_matches(league: str = config.LEAGUE, raw_dir: Path = RAW_DIR) -> pd.DataFrame:
@@ -106,7 +131,6 @@ def load_matches(league: str = config.LEAGUE, raw_dir: Path = RAW_DIR) -> pd.Dat
         code = path.stem.split("_")[1]
         start = 2000 + int(code[:2]) if int(code[:2]) < 90 else 1900 + int(code[:2])
         df = _read_csv(path)
-        df = df[[c for c in KEEP_COLUMNS if c in df.columns]].copy()
         df["League"] = league
         df["SeasonStart"] = start
         df["Season"] = season_label(start)

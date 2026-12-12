@@ -10,6 +10,7 @@ import streamlit as st
 
 from anstoss import charts, clubs, config, data, features, model
 from anstoss.labels import rounded_percentages, team_name
+from anstoss.leagues import LEAGUES
 from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT, TEXT_SECONDARY, WIN, WIN_LIGHT
 
 HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
@@ -97,24 +98,21 @@ PAGE_STYLE = """<style>
   .stMain [role="tabpanel"] { padding-top: 1.5rem; }
 }
 </style>"""
-MATCHES_PER_SEASON = 34
 MIN_MEETINGS = 10
 TOP_OPPONENTS = 5
-RELEGATION_FROM = 16
 GERMAN_NUMBERS = {"number": {"decimal": ",", "thousands": ".", "grouping": [3], "currency": ["", " €"]}}
 
 
-@st.cache_data(ttl="6h", show_spinner="Lade Bundesliga-Daten …")
-def load_data():
-    """Refresh the current season, then load everything. Falls back to local files when offline."""
-    data.download_seasons()
-    matches = data.load_matches()
-    return matches, features.to_team_view(matches)
+@st.cache_data(ttl="6h", show_spinner="Lade Spieldaten …")
+def load_data(code):
+    """Matches, team view and season tables of a league.
 
-
-@st.cache_data(show_spinner=False)
-def load_positions(team_view, team):
-    return features.team_positions(team_view, team)
+    Refreshes the running season first and falls back to local files when offline.
+    """
+    data.download_seasons(code)
+    matches = data.load_matches(code)
+    team_view = features.to_team_view(matches)
+    return matches, team_view, features.season_tables(team_view, LEAGUES[code])
 
 
 @st.cache_resource(ttl="6h", show_spinner="Trainiere Modell …")
@@ -146,21 +144,24 @@ def percent(value):
 
 
 def crest(team, size):
-    url = clubs.get(team).crest
-    if not url:
-        return ""
-    return (f'<img src="{escape(url)}" alt="" '
+    club = clubs.get(team)
+    if not club.crest:
+        # A few defunct clubs have no crest online: show their initial in the club colour instead
+        initial = next(word for word in club.name.split()[::-1] if word[0].isalpha())[0]
+        return (f'<span style="flex:none;display:inline-flex;align-items:center;justify-content:center;width:{size}px;'
+                f'height:{size}px;border-radius:50%;background:{club.primary};color:{charts.ink_on(club.primary)};'
+                f'font-size:{size * .5:.0f}px;line-height:1;{FIGURE_FONT}">{escape(initial)}</span>')
+    return (f'<img src="{escape(club.crest)}" alt="" '
             f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none">')
 
 
-def league_logo():
-    """Red field of the league logo without the lettering below it.
-
-    The player almost touches the edge of the original field, so the field is
-    extended in the same red to leave room for the rounded corners.
-    """
-    return (f'<div style="flex:none;padding:5px;border-radius:12px;background:{clubs.LEAGUE.primary}">'
-            f'<img src="{escape(clubs.LEAGUE.crest)}" alt="" style="display:block;width:70px;height:55px;'
+def league_logo(league):
+    if league.code != "D1":
+        return f'<img src="{escape(league.logo)}" alt="" style="width:80px;height:80px;object-fit:contain;flex:none">'
+    # Only the red field of the Bundesliga logo, without the lettering below it. The player almost touches
+    # the edge of the original field, so it is extended in the same red to leave room for rounded corners.
+    return (f'<div style="flex:none;padding:5px;border-radius:12px;background:{league.color}">'
+            f'<img src="{escape(league.logo)}" alt="" style="display:block;width:70px;height:55px;'
             'object-fit:cover;object-position:top;clip-path:inset(1px)"></div>')
 
 
@@ -254,7 +255,7 @@ def section(title, key):
     return view != "Tabelle", view != "Grafik"
 
 
-def standings(league_table):
+def standings(league_table, relegation_from):
     """League table with crests. Less important columns are hidden on small screens."""
     columns = [("Sp.", "Played", ""), ("S", "W", "wide"), ("U", "D", "wide"), ("N", "L", "wide"),
                ("Tore", None, "wide"), ("Diff.", "GD", ""), ("Pkt.", "Pts", "points")]
@@ -270,7 +271,7 @@ def standings(league_table):
             else:
                 text = row[column]
             cells += f'<td class="{css}">{text}</td>'
-        zone = ' class="relegation"' if row["Pos"] == RELEGATION_FROM else ""
+        zone = ' class="relegation"' if row["Pos"] == relegation_from else ""
         body += (f'<tr{zone}><td class="pos">{row["Pos"]}</td><td class="team"><div>{crest(team, 28)}'
                  f'<span>{escape(team_name(team))}</span></div></td>{cells}</tr>')
     st.html(f'<div class="table-card" style="{CARD}"><table class="data-table"><thead><tr><th></th><th></th>{head}</tr>'
@@ -315,28 +316,27 @@ def show(chart, height=320):
     )
 
 
-def overview_tab(team_view, team, seasons):
+def overview_tab(league, team_view, tables, team):
     games = team_view[team_view["Team"] == team]
-    positions = load_positions(team_view, team)
+    positions = tables[tables["Team"] == team]
     latest = positions.iloc[-1]
-    full = positions[positions["Played"] == MATCHES_PER_SEASON]
-
-    best = full.loc[full["Pos"].idxmin()] if not full.empty else None
+    finished = positions[positions["Finished"]]
+    best = finished.loc[finished["Pos"].idxmin()] if not finished.empty else None
 
     figures = [("Platz", f"{latest['Pos']}.", f"Saison {latest['Season']}"),
                ("Punkte", f"{latest['Pts']}", f"nach {latest['Played']} Spielen")]
     if best is not None:
         figures.append(("Beste Saison", f"{best['Pos']}.", f"{best['Season']}, {best['Pts']} Punkte"))
-    figures.append(("1. Liga", f"{len(positions)}", f"{'Saison' if len(positions) == 1 else 'Saisons'} seit 2005/06"))
+    figures.append((league.name, f"{len(positions)}", f"{'Saison' if len(positions) == 1 else 'Saisons'} seit 2005/06"))
     figure_cards(figures)
 
     show_chart, show_table = section("Tabellenplatz je Saison", "positions")
     if show_chart:
-        show(charts.position_chart(positions, seasons, best["Season"] if best is not None else None,
-                                   clubs.get(team).primary))
-        st.caption("Markiert sind die beste und die letzte Saison. "
-                   "Abstiegszone: Plätze 16 bis 18, seit 2008/09 mit Relegation für Platz 16. "
-                   "Lücken: Saisons außerhalb der 1. Liga.")
+        relegation = tables.groupby("Season")["SeasonStart"].first().map(league.relegation_from)
+        show(charts.position_chart(positions, relegation, int(tables["Teams"].max()),
+                                   best["Season"] if best is not None else None, clubs.get(team).primary))
+        st.caption("Markiert sind die beste und die letzte Saison. Lücken: Saisons außerhalb dieser Liga. "
+                   f"Die Abstiegszone beginnt aktuell bei Platz {relegation.iloc[-1]}. {league.relegation_note}")
     if show_table:
         data_table(["Saison", "Platz", "Spiele", "Diff.", "Punkte"], [
             [r.Season, f"{r.Pos}.", r.Played, signed(r.GD, 0), r.Pts] for r in positions[::-1].itertuples()])
@@ -406,17 +406,17 @@ def venue_tab(team_view, team, seasons):
             for r in ppg.dropna()[::-1].itertuples()])
 
 
-def forecast_tab(matches, team_view, team):
+def forecast_tab(league, matches, team_view, team):
     current = sorted(data.list_teams(matches, season_start=matches["SeasonStart"].max()), key=team_name)
     if team not in current:
-        st.info(f"{team_name(team)} spielt aktuell nicht in der 1. Liga. Prognosen gibt es nur für aktuelle Erstligisten.")
+        st.info(f"{team_name(team)} spielt aktuell nicht in dieser Liga ({league.name}). Prognosen gibt es nur für aktuelle Teilnehmer.")
         return
     outcome_model, ratings, scores = load_model(matches)
 
     left, right = st.columns(2)
     opponents = [t for t in current if t != team]
-    default = opponents.index("Bayern Munich") if "Bayern Munich" in opponents else 0
-    opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{team}")
+    default = opponents.index(max(opponents, key=ratings.get))  # the strongest rival
+    opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{league.code}_{team}")
     venue = right.segmented_control("Spielort", ["Gesamt", "Heimspiel", "Auswärtsspiel"], default="Gesamt",
                                     required=True, width="stretch")
 
@@ -447,24 +447,33 @@ def forecast_tab(matches, team_view, team):
                f"{percent(scores['home'])} gebracht. Verletzungen, Sperren und Transfers kennt das Modell nicht.")
 
 
-def standings_tab(matches, team_view, seasons):
-    season = st.selectbox("Saison", seasons[::-1], width=200)
-    league_table = features.league_table(team_view, season)
-    standings(league_table)
+def standings_tab(league, matches, tables, seasons):
+    season = st.selectbox("Saison", seasons[::-1], width=200, key=f"season_{league.code}")
+    table = tables[tables["Season"] == season].set_index("Team")
+    start = int(table["SeasonStart"].iloc[0])
+    standings(table, league.relegation_from(start))
+
     last_match = matches.loc[matches["Season"] == season, "Date"].max()
-    finished = (league_table["Played"] == MATCHES_PER_SEASON).all()
-    st.caption(("Abschlusstabelle. " if finished else f"Stand: {last_match:%d.%m.%Y}. ")
-               + "Gepunktete Linie: Beginn der Abstiegszone.")
+    notes = ["Abschlusstabelle." if table["Finished"].all() else f"Stand: {last_match:%d.%m.%Y}.",
+             "Gepunktete Linie: Beginn der Abstiegszone."]
+    if table["Finished"].all() and table["Played"].max() < 2 * (len(table) - 1) - 1:
+        notes.append("Die Saison wurde vorzeitig abgebrochen.")
+    deducted = 3 * table["W"] + table["D"] - table["Pts"]
+    if (deducted > 0).any():
+        notes.append("Punktabzüge: " + ", ".join(f"{team_name(t)} {n}" for t, n in deducted[deducted > 0].items()) + ".")
+    if start in league.season_notes:
+        notes.append(league.season_notes[start])
+    st.caption(" ".join(notes))
 
 
-def league_home_advantage_tab(matches):
+def league_home_advantage_tab(league, matches):
     names = {"H": "Heimsieg", "D": "Remis", "A": "Auswärtssieg"}
     counts = matches.groupby("Season")["FTR"].value_counts().unstack()[list(names)].rename(columns=names)
     shares = counts.astype(float).apply(rounded_percentages, axis=1, result_type="broadcast", digits=1)
     overall = matches["FTR"].value_counts(normalize=True)
 
     probability_bar([(name, overall[key], RESULT_COLORS[key]) for key, name in names.items()])
-    st.caption("Alle Bundesliga-Spiele seit 2005/06.")
+    st.caption(f"Alle Spiele seit 2005/06: {league.name}.")
 
     show_chart, show_table = section("Spielausgänge je Saison", "results")
     if show_chart:
@@ -478,11 +487,25 @@ def league_home_advantage_tab(matches):
     st.caption("2020/21 wurde fast komplett ohne Zuschauer gespielt. Die letzte Saison läuft eventuell noch.")
 
 
+def preselected_club(code, teams, tables):
+    """The club to show first: the one last viewed if it has played in this league, otherwise the
+    last one viewed in this league, the default club or the current leader."""
+    last_viewed = st.session_state.setdefault("clubs", {})
+    leader = tables.loc[(tables["Season"] == tables["Season"].max()) & (tables["Pos"] == 1), "Team"].iloc[0]
+    candidates = [st.session_state.get("club"), last_viewed.get(code), config.TEAM, leader]
+    return next(team for team in candidates if team in teams)
+
+
 def main():
     st.set_page_config(page_title="anstoss", page_icon="⚽", layout="wide")
     st.html(PAGE_STYLE)
+    with st.sidebar:
+        st.title("anstoss")
+        code = st.selectbox("Wettbewerb", list(LEAGUES), index=list(LEAGUES).index(config.LEAGUE),
+                            format_func=lambda c: str(LEAGUES[c]))
+    league = LEAGUES[code]
     try:
-        matches, team_view = load_data()
+        matches, team_view, tables = load_data(code)
     except FileNotFoundError:
         st.error("Keine Daten vorhanden und der Download ist fehlgeschlagen. Prüfe die Internetverbindung und lade neu.")
         st.stop()
@@ -490,36 +513,33 @@ def main():
     seasons = sorted(matches["Season"].unique())
     teams = sorted(data.list_teams(matches), key=team_name)
     with st.sidebar:
-        st.title("anstoss")
         view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", required=True, width="stretch")
         if view == "Verein":
-            # Remember the club outside the widget, which is reset while the league view is open
-            remembered = st.session_state.get("club", config.TEAM)
-            team = st.selectbox("Verein", teams, index=teams.index(remembered) if remembered in teams else 0,
+            team = st.selectbox("Verein", teams, index=teams.index(preselected_club(code, teams, tables)),
                                 format_func=team_name)
-            st.session_state["club"] = team
+            st.session_state["club"] = st.session_state["clubs"][code] = team
         if st.button("Daten aktualisieren", width="stretch"):
-            load_data.clear()
+            load_data.clear(code)
             st.rerun()
         st.caption(f"Letztes Spiel in den Daten: {matches['Date'].max():%d.%m.%Y}  \nQuelle: football-data.co.uk")
 
     if view == "Liga":
-        page_header("Bundesliga", league_logo(), clubs.LEAGUE.primary)
+        page_header(league.name, league_logo(league), league.color)
         league_standings, home_advantage = st.tabs(["Tabelle", "Heimvorteil"])
         with league_standings:
-            standings_tab(matches, team_view, seasons)
+            standings_tab(league, matches, tables, seasons)
         with home_advantage:
-            league_home_advantage_tab(matches)
+            league_home_advantage_tab(league, matches)
         return
 
     page_header(team_name(team), crest(team, 80), clubs.get(team).primary)
     overview, venues, forecast = st.tabs(["Übersicht", "Heim & auswärts", "Prognose"])
     with overview:
-        overview_tab(team_view, team, seasons)
+        overview_tab(league, team_view, tables, team)
     with venues:
         venue_tab(team_view, team, seasons)
     with forecast:
-        forecast_tab(matches, team_view, team)
+        forecast_tab(league, matches, team_view, team)
 
 
 main()

@@ -63,8 +63,13 @@ def _hover(base, series, y_options, tooltip):
     return alt.layer(guide, *points)
 
 
-def position_chart(positions: pd.DataFrame, seasons: list[str], best_season: str | None, color: str):
-    """League position as a smooth line; the best and the latest season carry a badge."""
+def position_chart(positions: pd.DataFrame, relegation: pd.Series, teams: int, best_season: str | None, color: str):
+    """League position as a smooth line; the best and the latest season carry a badge.
+
+    `relegation` holds the first place of the relegation zone for every season
+    on the axis, `teams` is the largest league size.
+    """
+    seasons = list(relegation.index)
     df = positions.set_index("Season").reindex(seasons)
     labelled = {best_season, df["Pos"].last_valid_index()}
     df["Badge"] = df.index.isin(labelled)
@@ -74,21 +79,27 @@ def position_chart(positions: pd.DataFrame, seasons: list[str], best_season: str
     # All layers need the same scale, otherwise Vega merges the domains into an empty chart
     y_options = {
         "title": None,
-        "scale": alt.Scale(domain=[0, 19], reverse=True, nice=False, zero=False),
-        "axis": alt.Axis(values=[1, 6, 12, 18], labelExpr="datum.value + '.'"),
+        "scale": alt.Scale(domain=[0, teams + 1], reverse=True, nice=False, zero=False),
+        "axis": alt.Axis(values=[1, round(teams / 3), round(teams * 2 / 3), teams], labelExpr="datum.value + '.'"),
     }
     base = alt.Chart(df).encode(x=alt.X("Season:N", title=None, sort=None, axis=season_axis(seasons)))
     y = alt.Y("Pos:Q", **y_options)
     fade = alt.Gradient(gradient="linear", x1=0, x2=0, y1=0, y2=1,
                         stops=[alt.GradientStop(color=color, offset=0), alt.GradientStop(color="white", offset=1)])
-    # Threshold above place 16, labelled outside the plot so that it never covers the line
-    threshold = alt.Chart(pd.DataFrame({"Pos": [15.5]})).encode(y=y)
-    relegation = alt.layer(
-        threshold.mark_rule(color=LOSS, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round"),
-        threshold.mark_text(text="Abstiegszone", align="left", baseline="middle", dx=12, fontSize=13,
-                            color=TEXT_SECONDARY).encode(x=alt.value("width")),
+    # Threshold above the relegation zone, labelled outside the plot so that it never covers the line
+    dotted = {"color": LOSS, "strokeWidth": 1.5, "strokeDash": [2, 5], "strokeCap": "round"}
+    threshold = alt.Chart(pd.DataFrame({"Season": seasons, "Pos": relegation.to_numpy() - 0.5})).encode(y=y)
+    latest = threshold.transform_filter(alt.datum.Season == seasons[-1])
+    if relegation.nunique() == 1:
+        line = latest.mark_rule(**dotted)
+    else:
+        line = threshold.mark_line(interpolate="step", **dotted).encode(x=alt.X("Season:N", title=None, sort=None))
+    relegation_zone = alt.layer(
+        line,
+        latest.mark_text(text="Abstiegszone", align="left", baseline="middle", dx=12, fontSize=13,
+                         color=TEXT_SECONDARY).encode(x=alt.value("width")),
     )
-    area = base.mark_area(interpolate="monotone", color=fade, opacity=0.22).encode(y=y, y2=alt.datum(19))
+    area = base.mark_area(interpolate="monotone", color=fade, opacity=0.22).encode(y=y, y2=alt.datum(teams + 1))
     tooltip = [alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Pos:Q", title="Platz"),
                alt.Tooltip("Pts:Q", title="Punkte"), alt.Tooltip("Played:Q", title="Spiele")]
     # The number sits inside the marker and on top of everything else, so no line can cross it
@@ -98,7 +109,7 @@ def position_chart(positions: pd.DataFrame, seasons: list[str], best_season: str
         badge.mark_text(fontSize=17, font="Barlow Condensed", fontWeight=600, color=ink_on(color),
                         baseline="middle", dy=1).encode(text=alt.Text("Pos:Q", format="d")),
     )
-    return alt.layer(area, relegation, _line(base, y, color),
+    return alt.layer(area, relegation_zone, _line(base, y, color),
                      _points(base.transform_filter("datum.Point"), y, color),
                      _hover(base, {"Pos": color}, y_options, tooltip), badges)
 

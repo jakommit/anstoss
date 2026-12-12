@@ -75,15 +75,20 @@ def position_chart(positions: pd.DataFrame, seasons: list[str], best_season: str
     y = alt.Y("Pos:Q", **y_options)
     fade = alt.Gradient(gradient="linear", x1=0, x2=0, y1=0, y2=1,
                         stops=[alt.GradientStop(color=color, offset=0), alt.GradientStop(color="white", offset=1)])
-    zone = alt.Chart(pd.DataFrame({"top": [15.5], "bottom": [18.5]})).mark_rect(
-        color=LOSS, opacity=0.08).encode(y=alt.Y("top:Q", **y_options), y2="bottom:Q")
+    # Threshold above place 16, labelled outside the plot so that it never covers the line
+    threshold = alt.Chart(pd.DataFrame({"Pos": [15.5]})).encode(y=y)
+    relegation = alt.layer(
+        threshold.mark_rule(color=LOSS, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round"),
+        threshold.mark_text(text="Abstiegszone", align="left", baseline="middle", dx=8, fontSize=13,
+                            color=TEXT_SECONDARY).encode(x=alt.value("width")),
+    )
     area = base.mark_area(interpolate="monotone", color=fade, opacity=0.22).encode(y=y, y2=alt.datum(18.5))
     marked = base.transform_filter("datum.Point")
     text = marked.mark_text(dy=-18, fontSize=20, font="Barlow Condensed", fontWeight=600, color=TEXT).encode(
         y=y, text="Label:N")
     tooltip = [alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Pos:Q", title="Platz"),
                alt.Tooltip("Pts:Q", title="Punkte"), alt.Tooltip("Played:Q", title="Spiele")]
-    return alt.layer(area, zone, _line(base, y, color), _points(marked, y, color), text,
+    return alt.layer(area, relegation, _line(base, y, color), _points(marked, y, color), text,
                      _hover(base, {"Pos": color}, y_options, tooltip))
 
 

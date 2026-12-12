@@ -171,7 +171,8 @@ def club_tab(team_view, team, seasons):
 
     st.subheader("Tabellenplatz je Saison")
     show(charts.position_chart(positions, seasons, best["Season"] if best is not None else None, club.primary))
-    st.caption("Beschriftet sind die beste und die letzte Saison. Rot hinterlegt: Plätze 16 bis 18. "
+    st.caption("Beschriftet sind die beste und die letzte Saison. "
+               "Abstiegszone: Plätze 16 bis 18, seit 2008/09 mit Relegation für Platz 16. "
                "Lücken: Saisons außerhalb der 1. Liga.")
     table(labels.localize(positions), hide_index=True)
 

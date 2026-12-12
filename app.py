@@ -98,7 +98,6 @@ PAGE_STYLE = """<style>
 [class*="st-key-open_"] button { justify-content: flex-start; gap: 10px; padding: 0 12px; }
 [class*="st-key-open_"] button::before {
   content: ""; flex: none; width: 26px; height: 26px; background: center / contain no-repeat;
-  filter: var(--logo-filter);
 }
 [class*="st-key-open_"] button > div { flex: 0 1 auto; width: auto; min-width: 0; margin-right: auto; }
 [class*="st-key-open_"] button p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -205,13 +204,13 @@ def crest_url(team):
 
 def crest(team, size):
     return (f'<img src="{escape(crest_url(team))}" alt="" '
-            f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none;filter:var(--logo-filter)">')
+            f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none">')
 
 
 def league_logo(league):
     if league.code != "D1":
         return (f'<img src="{escape(league.logo)}" alt="" '
-                'style="width:80px;height:80px;object-fit:contain;flex:none;filter:var(--logo-filter)">')
+                'style="width:80px;height:80px;object-fit:contain;flex:none">')
     # Only the red field of the Bundesliga logo, without the lettering below it. The player almost touches
     # the edge of the original field, so it is extended in the same red to leave room for rounded corners.
     return (f'<div style="flex:none;padding:5px;border-radius:12px;background:{league.color}">'

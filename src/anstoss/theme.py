@@ -40,11 +40,9 @@ class Theme:
     control: str
     control_hover: str
     control_active: str
-    logo_filter: str  # CSS filter for crests and league logos
 
     def css_variables(self) -> str:
-        names = ("card", "text", "text_secondary", "text_faint", "grid", "control", "control_hover", "control_active",
-                 "logo_filter")
+        names = ("card", "text", "text_secondary", "text_faint", "grid", "control", "control_hover", "control_active")
         return ":root {" + "".join(f"--{name.replace('_', '-')}:{getattr(self, name)};" for name in names) + "}"
 
     def visible(self, color: str) -> str:
@@ -74,9 +72,6 @@ class Theme:
 
 
 LIGHT = Theme(dark=False, background="#ffffff", card="#ffffff", text=TEXT, text_secondary=TEXT_SECONDARY,
-              text_faint="#8a8a8a", grid=GRID, control="#ededeb", control_hover="#e3e3e0", control_active="#ffffff",
-              logo_filter="none")
+              text_faint="#8a8a8a", grid=GRID, control="#ededeb", control_hover="#e3e3e0", control_active="#ffffff")
 DARK = Theme(dark=True, background="#161616", card="#1e1e1d", text="#ededeb", text_secondary="#a6a6a2",
-             text_faint="#7d7d79", grid="#323230", control="#2a2a28", control_hover="#353532", control_active="#4a4a46",
-             # A thin light outline keeps black and navy crests visible
-             logo_filter="drop-shadow(0 0 1px rgba(255,255,255,.9)) drop-shadow(0 0 1px rgba(255,255,255,.5))")
+             text_faint="#7d7d79", grid="#323230", control="#2a2a28", control_hover="#353532", control_active="#4a4a46")

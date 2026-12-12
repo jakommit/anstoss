@@ -44,7 +44,7 @@ h3:first-child { margin-top: 2px; }
   text-align: left; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--grid); }
 @media (hover: hover) { .item:hover { background: var(--control); } }
 .item[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--text); }
-.item img { flex: none; width: 44px; height: 44px; object-fit: contain; filter: var(--logo-filter); }
+.item img { flex: none; width: 44px; height: 44px; object-fit: contain; }
 .item .name { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .item .note { margin-top: 2px; font-size: .85rem; color: var(--text-secondary); }
 .empty { padding: 48px 0; text-align: center; color: var(--text-secondary); }

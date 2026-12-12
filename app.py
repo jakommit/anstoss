@@ -11,14 +11,19 @@ import streamlit as st
 from anstoss import charts, clubs, config, data, features, model
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
-from anstoss.plotting import DRAW, GRID, LOSS, RESULT_COLORS, TEXT, TEXT_SECONDARY, WIN, WIN_LIGHT
+from anstoss.plotting import DRAW, LOSS, RESULT_COLORS, WIN, WIN_LIGHT
+from anstoss.theme import DARK, LIGHT
 
 HEADING_FONT = "font-family:Poppins,sans-serif;font-weight:600"
 FIGURE_FONT = "font-family:Barlow Condensed,sans-serif;font-weight:600"
-CARD = f"border:1px solid {GRID};border-radius:16px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.04)"
+# Colours are CSS variables, so that every element follows the light or dark theme (see theme.py)
+CARD = "border:1px solid var(--grid);border-radius:16px;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.04)"
 # Streamlit's fixed header is 3.75rem high and can be opaque, so content must start below it
 PAGE_STYLE = """<style>
 .stMainBlockContainer { max-width: 1080px; padding-top: 5rem; padding-bottom: 8rem; }
+
+/* Out of the flow, so that the invisible component takes up no space */
+[data-testid="stLayoutWrapper"]:has(> .st-key-theme_watcher), .st-key-theme_watcher { position: absolute; }
 
 /* Sections: generous space above each heading, a little below it */
 .stMain [data-testid="stHeading"] { margin-top: 4.5rem; margin-bottom: .75rem; }
@@ -28,11 +33,11 @@ PAGE_STYLE = """<style>
 .stMain [class*="st-key-section_"] [data-testid="stHeading"] { margin: 0; }
 [class*="st-key-section_"] [data-testid="stPopover"] button {
   width: 40px; height: 40px; min-height: 40px; padding: 0; border: none; border-radius: 12px;
-  background: transparent; color: #8a8a8a;
+  background: transparent; color: var(--text-faint);
 }
 [class*="st-key-section_"] [data-testid="stPopover"] button:hover,
-[class*="st-key-section_"] [data-testid="stPopover"] button[aria-expanded="true"] { background: #ededeb; color: #191919; }
-[class*="st-key-section_"] [data-testid="stPopover"] button:focus-visible { outline: 2px solid #191919; }
+[class*="st-key-section_"] [data-testid="stPopover"] button[aria-expanded="true"] { background: var(--control); color: var(--text); }
+[class*="st-key-section_"] [data-testid="stPopover"] button:focus-visible { outline: 2px solid var(--text); }
 /* Icon only: drop the arrow, keep the label for screen readers */
 [class*="st-key-section_"] [data-testid="stPopover"] button > div > [aria-hidden="true"] { display: none; }
 [class*="st-key-section_"] [data-testid="stPopover"] button [data-testid="stMarkdownContainer"] {
@@ -52,7 +57,7 @@ PAGE_STYLE = """<style>
 [data-testid="stButtonGroup"] [role="radiogroup"],
 [data-testid="stButton"] button {
   box-sizing: border-box; height: 44px; min-height: 44px; border: none; border-radius: 12px;
-  background: #ededeb; box-shadow: none;
+  background: var(--control); box-shadow: none;
 }
 [data-testid="stSelectbox"] [role="group"] { padding: 0 6px; }
 /* Select fields are for picking only: a pointer everywhere, no text cursor and no text selection */
@@ -65,7 +70,7 @@ PAGE_STYLE = """<style>
 [data-testid="stSelectbox"] [role="group"] button { position: static; }
 [data-testid="stSelectbox"] [role="group"] button::after { content: ""; position: absolute; inset: 0; }
 [data-testid="stSelectbox"] [role="group"]:hover, [data-testid="stSelectbox"] [role="group"]:focus-within,
-[data-testid="stButton"] button:hover { background: #e3e3e0; color: #191919; }
+[data-testid="stButton"] button:hover { background: var(--control-hover); color: var(--text); }
 [data-testid="stSelectbox"] input, [role="listbox"] [role="option"],
 [data-testid="stButtonGroup"] button p, [data-testid="stButton"] button p { font-size: 1rem; }
 [data-testid="stWidgetLabel"] p { font-size: .95rem; }
@@ -73,25 +78,25 @@ PAGE_STYLE = """<style>
 [data-testid="stSelectbox"], [data-testid="stButtonGroup"] { display: flex; flex-direction: column; gap: 6px; }
 [data-testid="stSelectbox"] > *, [data-testid="stButtonGroup"] > * { margin-top: 0; margin-bottom: 0; }
 
-/* Switch: the selected option is a white pill inside the filled track */
+/* Switch: the selected option is a raised pill inside the filled track */
 [data-testid="stButtonGroup"] [role="radiogroup"] { padding: 4px; gap: 4px; flex-wrap: nowrap; }
 [data-testid="stButtonGroup"] [role="radio"] {
   flex: 1; height: 36px; min-height: 36px; margin: 0; border: none; border-radius: 9px;
-  background: transparent; color: #666;
+  background: transparent; color: var(--text-secondary);
 }
-[data-testid="stButtonGroup"] [role="radio"]:hover { color: #191919; }
+[data-testid="stButtonGroup"] [role="radio"]:hover { color: var(--text); }
 [data-testid="stButtonGroup"] [role="radio"][aria-checked="true"] {
-  background: #fff !important; color: #191919; box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+  background: var(--control-active) !important; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
 }
 [data-testid="stButtonGroup"] [role="radio"]:focus-visible,
-[data-testid="stButton"] button:focus-visible { outline: 2px solid #191919; outline-offset: 2px; }
+[data-testid="stButton"] button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* Tables */
 .table-card { padding: 8px 20px; }
 .data-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.data-table th, .data-table td { border: none; border-top: 1px solid #e6e6e6; padding: 10px 8px; text-align: right; }
-.data-table th { border-top: none; color: #666; font-weight: 400; font-size: .85rem; }
-.data-table .pos { width: 2rem; color: #666; }
+.data-table th, .data-table td { border: none; border-top: 1px solid var(--grid); padding: 10px 8px; text-align: right; }
+.data-table th { border-top: none; color: var(--text-secondary); font-weight: 400; font-size: .85rem; }
+.data-table .pos { width: 2rem; color: var(--text-secondary); }
 .data-table .team { text-align: left; font-weight: 600; }
 .data-table .team div { display: flex; align-items: center; gap: 12px; }
 .data-table .points { font-family: Barlow Condensed, sans-serif; font-weight: 600; font-size: 1.35rem; }
@@ -138,6 +143,30 @@ def load_model(matches):
     return model.train_model(usable), ratings, scores
 
 
+# Streamlit does not rerun the app when the theme changes, so charts and cards would keep the old colours.
+# This invisible component watches the app container and triggers a rerun as soon as its colour scheme changes.
+THEME_WATCHER_JS = """export default function ({ parentElement, setTriggerValue }) {
+  const host = parentElement.host ?? parentElement;
+  const app = host.closest(".stApp");
+  if (!app) return;
+  const scheme = () => getComputedStyle(app).colorScheme;
+  let current = scheme();
+  const observer = new MutationObserver(() => {
+    if (scheme() === current) return;
+    current = scheme();
+    setTriggerValue("changed", current);
+  });
+  observer.observe(app, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}"""
+theme_watcher = st.components.v2.component("theme_watcher", js=THEME_WATCHER_JS)
+
+
+def theme():
+    """Colours of the theme the browser shows: the system setting or the choice in the app menu."""
+    return DARK if st.context.theme.type == "dark" else LIGHT
+
+
 def number(value, digits=2):
     return f"{value:.{digits}f}".replace(".", ",")
 
@@ -161,12 +190,13 @@ def crest(team, size):
                 f'height:{size}px;border-radius:50%;background:{club.primary};color:{charts.ink_on(club.primary)};'
                 f'font-size:{size * .5:.0f}px;line-height:1;{FIGURE_FONT}">{escape(initial)}</span>')
     return (f'<img src="{escape(club.crest)}" alt="" '
-            f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none">')
+            f'style="width:{size}px;height:{size}px;object-fit:contain;flex:none;filter:var(--logo-filter)">')
 
 
 def league_logo(league):
     if league.code != "D1":
-        return f'<img src="{escape(league.logo)}" alt="" style="width:80px;height:80px;object-fit:contain;flex:none">'
+        return (f'<img src="{escape(league.logo)}" alt="" '
+                'style="width:80px;height:80px;object-fit:contain;flex:none;filter:var(--logo-filter)">')
     # Only the red field of the Bundesliga logo, without the lettering below it. The player almost touches
     # the edge of the original field, so it is extended in the same red to leave room for rounded corners.
     return (f'<div style="flex:none;padding:5px;border-radius:12px;background:{league.color}">'
@@ -181,7 +211,7 @@ def page_header(name, image, color):
         f'{image}'
         f'<h1 style="margin:0;padding:0;font-size:clamp(1.2rem,6.2vw,2.5rem);line-height:1.15;'
         f'{HEADING_FONT}">{escape(name)}</h1></div>'
-        f'<div style="height:5px;border-radius:3px;background:{color}"></div>'
+        f'<div style="height:5px;border-radius:3px;background:{theme().visible(color)}"></div>'
     )
 
 
@@ -191,7 +221,7 @@ def fixture_header(team, opponent):
                 'text-align:center;font-weight:600;font-size:1.1rem">'
                 f'{crest(name, 88)}<span>{escape(team_name(name))}</span></div>')
     st.html('<div style="display:flex;align-items:center;padding:48px 0 32px">'
-            f'{side(team)}<span style="color:{TEXT_SECONDARY}">gegen</span>{side(opponent)}</div>')
+            f'{side(team)}<span style="color:var(--text-secondary)">gegen</span>{side(opponent)}</div>')
 
 
 def probability_bar(segments):
@@ -213,9 +243,9 @@ def figure_cards(figures):
     """Row of key figures given as (label, value, note)."""
     st.html('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">' + "".join(
         f'<div style="padding:16px 18px;{CARD}">'
-        f'<div style="color:{TEXT_SECONDARY}">{escape(label)}</div>'
+        f'<div style="color:var(--text-secondary)">{escape(label)}</div>'
         f'<div style="font-size:3rem;line-height:1.15;{FIGURE_FONT}">{escape(value)}</div>'
-        f'<div style="font-size:.85rem;color:{TEXT_SECONDARY}">{escape(note)}</div></div>'
+        f'<div style="font-size:.85rem;color:var(--text-secondary)">{escape(note)}</div></div>'
         for label, value, note in figures) + '</div>')
 
 
@@ -228,14 +258,14 @@ def team_comparison(team, opponent, rows):
                 f'font-weight:600;line-height:1.2">{crest(name, 28)}<span>{escape(team_name(name))}</span></div>')
 
     def value(text, leads):
-        # The weaker value steps back in grey; equal values both stay dark
-        return (f'<div style="font-size:2.5rem;line-height:1;color:{TEXT if leads else "#8a8a8a"};{FIGURE_FONT}">'
+        # The weaker value steps back in grey; equal values both stay strong
+        return (f'<div style="font-size:2.5rem;line-height:1;color:var({"--text" if leads else "--text-faint"});{FIGURE_FONT}">'
                 f'{escape(text)}</div>')
 
     body = "".join(
-        f'<div style="{grid};padding:22px 0;border-top:1px solid {GRID}">{value(team_text, diff >= 0)}'
+        f'<div style="{grid};padding:22px 0;border-top:1px solid var(--grid)">{value(team_text, diff >= 0)}'
         f'<div><div style="font-weight:600">{escape(label)}</div>'
-        f'<div style="font-size:.85rem;color:{TEXT_SECONDARY}">{escape(note)}</div></div>'
+        f'<div style="font-size:.85rem;color:var(--text-secondary)">{escape(note)}</div></div>'
         f'{value(opponent_text, diff <= 0)}</div>'
         for label, note, team_text, opponent_text, diff in rows)
     st.html(f'<div style="padding:4px 20px;{CARD}"><div style="{grid};padding:18px 0">'
@@ -306,11 +336,11 @@ def opponent_cards(opponents):
             '<div style="flex:1;min-width:0">'
             f'<div style="font-weight:600;font-size:1.05rem;line-height:1.3">{escape(team_name(team))}</div>'
             f'<div style="display:flex;gap:3px;height:8px;margin:7px 0">{bar}</div>'
-            f'<div style="display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.85rem;color:{TEXT_SECONDARY}">{counts}</div>'
+            f'<div style="display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.85rem;color:var(--text-secondary)">{counts}</div>'
             '</div>'
             '<div style="text-align:right;flex:none;min-width:58px">'
             f'<div style="font-size:2.1rem;line-height:1;{FIGURE_FONT}">{number(row["PPG"])}</div>'
-            f'<div style="font-size:.75rem;color:{TEXT_SECONDARY}">Pkt./Spiel</div></div></div>')
+            f'<div style="font-size:.75rem;color:var(--text-secondary)">Pkt./Spiel</div></div></div>')
     st.html("".join(cards))
 
 
@@ -318,8 +348,8 @@ def show(chart, height=320):
     st.altair_chart(
         chart.properties(height=height)
         .configure(locale=GERMAN_NUMBERS)
-        .configure_axis(gridColor=GRID, domain=False, ticks=False, labelPadding=8, labelFontSize=13,
-                        labelColor=TEXT_SECONDARY)
+        .configure_axis(gridColor=theme().grid, domain=False, ticks=False, labelPadding=8, labelFontSize=13,
+                        labelColor=theme().text_secondary)
         .configure_view(stroke=None)
         .configure_legend(orient="top", title=None)
     )
@@ -343,7 +373,7 @@ def overview_tab(league, team_view, tables, team):
     if show_chart:
         relegation = tables.groupby("Season")["SeasonStart"].first().map(league.relegation_from)
         show(charts.position_chart(positions, relegation, int(tables["Teams"].max()),
-                                   best["Season"] if best is not None else None, clubs.get(team).primary))
+                                   best["Season"] if best is not None else None, theme().visible(clubs.get(team).primary), theme()))
         st.caption("Markiert sind die beste und die letzte Saison. Lücken: Saisons außerhalb dieser Liga. "
                    f"Die Abstiegszone beginnt aktuell bei Platz {relegation.iloc[-1]}. {league.relegation_note}")
     if show_table:
@@ -408,7 +438,7 @@ def venue_tab(team_view, team, seasons):
     ppg = ppg.rename(columns={True: "Heim", False: "Auswärts"})[["Heim", "Auswärts"]]
     ppg.columns.name = None
     if show_chart:
-        show(charts.points_chart(ppg, clubs.get(team)))
+        show(charts.points_chart(ppg, theme().line_colors(clubs.get(team)), theme()))
     if show_table:
         data_table(["Saison", "Heim", "Auswärts", "Unterschied"], [
             [r.Index, number(r.Heim), number(r.Auswärts), signed(r.Heim - r.Auswärts, 2)]
@@ -490,7 +520,7 @@ def league_home_advantage_tab(league, matches):
         long = counts.reset_index().melt("Season", var_name="Result", value_name="Count")
         long["Share"] = shares.reset_index().melt("Season")["value"]
         long["Order"] = long["Result"].map(list(names.values()).index)
-        show(charts.season_result_bars(long, {name: RESULT_COLORS[key] for key, name in names.items()}), height=380)
+        show(charts.season_result_bars(long, {name: RESULT_COLORS[key] for key, name in names.items()}, theme()), height=380)
     if show_table:
         data_table(["Saison", *names.values()], [
             [season, *(f"{number(share, 1)} %" for share in row)] for season, row in shares[::-1].iterrows()])
@@ -508,7 +538,9 @@ def preselected_club(code, teams, tables):
 
 def main():
     st.set_page_config(page_title="anstoss", page_icon="⚽", layout="wide")
-    st.html(PAGE_STYLE)
+    st.html(f"<style>{theme().css_variables()}</style>{PAGE_STYLE}")
+    with st.container(key="theme_watcher"):
+        theme_watcher(key="theme", on_changed_change=lambda: None)
     with st.sidebar:
         st.title("anstoss")
         code = st.selectbox("Wettbewerb", list(LEAGUES), index=list(LEAGUES).index(config.LEAGUE),

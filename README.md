@@ -86,6 +86,7 @@ src/anstoss/
   leagues.py       supported leagues: logos, relegation places, tie-breakers, points deductions
   model.py         outcome model and fixture predictions
   plotting.py      consistent plot style
+  theme.py         light and dark colours of the dashboard
   reference/       clubs.csv and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones
 tests/             small tests for the feature logic

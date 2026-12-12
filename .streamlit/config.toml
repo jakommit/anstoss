@@ -2,9 +2,6 @@
 enableStaticServing = true
 
 [theme]
-base = "light"
-primaryColor = "#191919"
-textColor = "#191919"
 font = "Barlow Semi Condensed"
 headingFont = "Poppins"
 headingFontWeights = [600, 600, 600, 600, 600, 600]
@@ -30,8 +27,20 @@ family = "Barlow Condensed"
 url = "app/static/BarlowCondensed-SemiBold.ttf"
 weight = 600
 
+# Keep the colours in line with src/anstoss/theme.py. With both sections present, the app
+# follows the system setting and the app menu offers a switch.
+[theme.light]
+primaryColor = "#191919"
+textColor = "#191919"
+
+[theme.dark]
+primaryColor = "#ededeb"
+textColor = "#ededeb"
+backgroundColor = "#161616"
+secondaryBackgroundColor = "#1e1e1d"
+
 [client]
-toolbarMode = "minimal"
+toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false

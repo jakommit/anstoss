@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import pytest
 
-from anstoss import clubs, data, features, labels, leagues, model
+from anstoss import clubs, data, features, labels, leagues, model, theme
 
 
 @pytest.fixture
@@ -147,3 +147,12 @@ def test_rounded_percentages_add_up_to_100(shares, digits):
 
 def test_rounded_percentages_without_matches():
     assert labels.rounded_percentages([0, 0, 0]) == [0, 0, 0]
+
+
+def test_club_colours_stand_out_in_dark_mode():
+    for club in clubs.CLUBS.values():
+        assert theme.LIGHT.line_colors(club) == (club.primary, club.secondary)
+        primary, secondary = theme.DARK.line_colors(club)
+        assert primary != secondary
+        for color in (primary, secondary):
+            assert theme.contrast(color, theme.DARK.background) >= theme.MIN_CONTRAST

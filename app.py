@@ -34,6 +34,36 @@ PAGE_STYLE = """<style>
 .stMain [data-testid="stExpander"] summary:hover { color: #191919; }
 .stMain [data-testid="stExpanderDetails"] { padding-left: 0; padding-right: 0; }
 
+/* Controls: select, switch and button share height, radius, fill and font size, without borders */
+[data-testid="stSelectbox"] [role="group"],
+[data-testid="stButtonGroup"] [role="radiogroup"],
+[data-testid="stButton"] button {
+  box-sizing: border-box; height: 44px; min-height: 44px; border: none; border-radius: 12px;
+  background: #ededeb; box-shadow: none;
+}
+[data-testid="stSelectbox"] [role="group"] { padding: 0 6px; }
+[data-testid="stSelectbox"] [role="group"]:hover, [data-testid="stSelectbox"] [role="group"]:focus-within,
+[data-testid="stButton"] button:hover { background: #e3e3e0; color: #191919; }
+[data-testid="stSelectbox"] input, [role="listbox"] [role="option"],
+[data-testid="stButtonGroup"] button p, [data-testid="stButton"] button p { font-size: 1rem; }
+[data-testid="stWidgetLabel"] p { font-size: .95rem; }
+/* Streamlit spaces the labels differently per widget; stack both the same way so the fields line up */
+[data-testid="stSelectbox"], [data-testid="stButtonGroup"] { display: flex; flex-direction: column; gap: 6px; }
+[data-testid="stSelectbox"] > *, [data-testid="stButtonGroup"] > * { margin-top: 0; margin-bottom: 0; }
+
+/* Switch: the selected option is a white pill inside the filled track */
+[data-testid="stButtonGroup"] [role="radiogroup"] { padding: 4px; gap: 4px; flex-wrap: nowrap; }
+[data-testid="stButtonGroup"] [role="radio"] {
+  flex: 1; height: 36px; min-height: 36px; margin: 0; border: none; border-radius: 9px;
+  background: transparent; color: #666;
+}
+[data-testid="stButtonGroup"] [role="radio"]:hover { color: #191919; }
+[data-testid="stButtonGroup"] [role="radio"][aria-checked="true"] {
+  background: #fff; color: #191919; box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+[data-testid="stButtonGroup"] [role="radio"]:focus-visible,
+[data-testid="stButton"] button:focus-visible { outline: 2px solid #191919; outline-offset: 2px; }
+
 /* League table */
 .standings { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .standings th, .standings td { border: none; border-top: 1px solid #e6e6e6; padding: 10px 8px; text-align: right; }
@@ -340,7 +370,8 @@ def forecast_tab(matches, team_view, team):
     opponents = [t for t in current if t != team]
     default = opponents.index("Bayern Munich") if "Bayern Munich" in opponents else 0
     opponent = left.selectbox("Gegner", opponents, index=default, format_func=team_name, key=f"opponent_{team}")
-    venue = right.segmented_control("Spielort", ["Heimspiel", "Auswärtsspiel"], default="Heimspiel") or "Heimspiel"
+    venue = right.segmented_control("Spielort", ["Heimspiel", "Auswärtsspiel"], default="Heimspiel",
+                                    width="stretch") or "Heimspiel"
     at_home = venue == "Heimspiel"
 
     home, away = (team, opponent) if at_home else (opponent, team)
@@ -406,14 +437,14 @@ def main():
     teams = sorted(data.list_teams(matches), key=team_name)
     with st.sidebar:
         st.title("anstoss")
-        view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein") or "Verein"
+        view = st.segmented_control("Ansicht", ["Verein", "Liga"], default="Verein", width="stretch") or "Verein"
         if view == "Verein":
             # Remember the club outside the widget, which is reset while the league view is open
             remembered = st.session_state.get("club", config.TEAM)
             team = st.selectbox("Verein", teams, index=teams.index(remembered) if remembered in teams else 0,
                                 format_func=team_name)
             st.session_state["club"] = team
-        if st.button("Daten aktualisieren"):
+        if st.button("Daten aktualisieren", width="stretch"):
             load_data.clear()
             st.rerun()
         st.caption(f"Letztes Spiel in den Daten: {matches['Date'].max():%d.%m.%Y}  \nQuelle: football-data.co.uk")

@@ -17,7 +17,11 @@ Several sessions often run at the same time. Two of them in one folder overwrite
 3. Commit in the worktree, staging only files you changed. Check `git status` before every commit.
 4. **Ship with `scripts/ship.sh`.** It rebases onto the latest main, runs the tests and pushes to main, which deploys
    the app. Resolve conflicts so that both changes survive. Never force-push.
-5. Afterwards the worktree can be used for follow-ups. Leave it with `ExitWorktree` when the user is done with the task.
+5. Afterwards the worktree can be used for follow-ups. When the user is done with the task, call `ExitWorktree` with
+   `keep`, then run in the main folder:
+   `scripts/update_main.sh; git worktree remove .claude/worktrees/<name> && git branch -d worktree-<name>`
+   Git refuses if anything is not on main yet; then look into it instead of forcing it. (`ExitWorktree` with `remove`
+   complains about shipped commits too, because it does not compare with main.)
 
 To look at the app, run `uv run streamlit run app.py` without a fixed port: Streamlit takes the next free one, so several
 worktrees can run side by side. Stop only servers you started.

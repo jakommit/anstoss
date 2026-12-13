@@ -13,9 +13,9 @@ from html import escape
 
 import streamlit as st
 
+from .i18n import tr
 from .leagues import INVERT
 
-# Labels shown to the user are German
 CSS = """
 :host { display: block; }
 * { box-sizing: border-box; }
@@ -69,7 +69,7 @@ HTML = """
         <circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input type="search" autocomplete="off" spellcheck="false">
     </div>
-    <div class="sort" role="radiogroup" aria-label="Sortierung"></div>
+    <div class="sort" role="radiogroup"></div>
   </div>
   <div class="list" aria-live="polite"></div>
 </div>
@@ -83,7 +83,7 @@ const umlauts = text => text.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "
 export default function ({ data, parentElement, setTriggerValue }) {
   const find = selector => parentElement.querySelector(selector);
   const input = find("input"), sortBar = find(".sort"), list = find(".list");
-  const { items, sorts, current, placeholder } = data;
+  const { items, sorts, current, placeholder, texts } = data;
   const storageKey = "anstoss-sort-" + data.kind;
   let stored = null;
   try { stored = localStorage.getItem(storageKey); } catch { /* storage can be blocked */ }
@@ -91,6 +91,7 @@ export default function ({ data, parentElement, setTriggerValue }) {
   let done = false;
 
   input.placeholder = placeholder;
+  sortBar.setAttribute("aria-label", texts.sort);
   input.setAttribute("aria-label", placeholder);
   const searchable = new Map(items.map(item => {
     const text = item.name + " " + item.search;
@@ -148,7 +149,7 @@ export default function ({ data, parentElement, setTriggerValue }) {
     if (!byId.size) {
       const empty = document.createElement("div");
       empty.className = "empty";
-      empty.textContent = "Nichts gefunden. Versuch es mit einem anderen Begriff.";
+      empty.textContent = texts.empty;
       list.append(empty);
     }
     list.scrollTop = 0;
@@ -218,9 +219,12 @@ def field(label: str, key: str, current: dict, title: str, options: Callable[[],
 
 
 def _open(title, key, current_id, options, on_pick):
+    # Translated here, because the dialog can rerun on its own, without the language of the page
+    texts = {"sort": tr("Sortierung"), "empty": tr("Nichts gefunden. Versuch es mit einem anderen Begriff.")}
+
     @st.dialog(title, width="large")
     def dialog():
-        result = _grid(data={**options, "current": current_id}, key=f"grid_{key}", on_picked_change=lambda: None)
+        result = _grid(data={**options, "current": current_id, "texts": texts}, key=f"grid_{key}", on_picked_change=lambda: None)
         if result.picked:
             on_pick(result.picked)
             st.rerun()

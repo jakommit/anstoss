@@ -2,7 +2,7 @@
 
 Every metric is the average of a value per match, so filters and groupings can be combined
 freely. Works on the team view (see features.to_team_view). The keys of the dictionaries are
-shown to the user and therefore German.
+German and translated when they are shown (see i18n.py).
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+
+from .i18n import tr
 
 FEW_MATCHES = 5  # averages of fewer matches are marked as unreliable
 ALL = "Alle"
@@ -101,18 +103,18 @@ class Query:
 
 
 def describe(query: Query, opponent_name: str | None = None) -> str:
-    """The query as a German heading, e.g. "Siegquote als Außenseiter, auswärts, je Saison"."""
+    """The query as a heading in the current language, e.g. "Siegquote als Außenseiter, auswärts, je Saison"."""
     parts = []
     if query.role != ALL:
-        parts.append(f"als {query.role}")
+        parts.append({"Favorit": tr("als Favorit"), "Außenseiter": tr("als Außenseiter")}[query.role])
     if query.venue != ALL:
-        parts.append({"Heim": "zu Hause", "Auswärts": "auswärts"}[query.venue])
+        parts.append({"Heim": tr("zu Hause"), "Auswärts": tr("auswärts")}[query.venue])
     if query.opponent:
-        parts.append(f"gegen {opponent_name or query.opponent}")
+        parts.append(tr("gegen {team}", team=opponent_name or query.opponent))
     if query.half_time != ALL:
-        parts.append({"Führung": "nach Pausenführung", "Gleichstand": "bei Gleichstand zur Pause",
-                      "Rückstand": "nach Pausenrückstand"}[query.half_time])
-    return f"{query.metric} " + ", ".join([*parts, GROUPINGS[query.grouping].phrase])
+        parts.append({"Führung": tr("nach Pausenführung"), "Gleichstand": tr("bei Gleichstand zur Pause"),
+                      "Rückstand": tr("nach Pausenrückstand")}[query.half_time])
+    return f"{tr(query.metric)} " + ", ".join([*parts, tr(GROUPINGS[query.grouping].phrase)])
 
 
 def select(team_view: pd.DataFrame, query: Query) -> pd.DataFrame:

@@ -1,7 +1,7 @@
-"""User-facing display labels (currently German).
+"""User-facing display labels: German table headers for the notebooks and team names.
 
-Code uses English column names throughout. Tables are relabelled only when
-they are shown, so switching the UI language later means editing this file.
+Code uses English column names throughout; tables are relabelled only when they are shown.
+The texts of the dashboard are translated in i18n.py.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from collections.abc import Iterable
 
 import pandas as pd
 
-from . import clubs
+from . import clubs, i18n
 
 COLUMNS = {
     # league table / team positions
@@ -58,8 +58,9 @@ def localize_series(s: pd.Series) -> pd.Series:
 
 
 def team_name(team: str) -> str:
-    """Display name of a team; unknown teams keep the spelling from the data."""
-    return clubs.get(team).name
+    """Display name of a team in the current language; unknown teams keep the spelling from the data."""
+    club = clubs.get(team)
+    return club.name_en or club.name if i18n.language() != i18n.SOURCE else club.name
 
 
 def rounded_percentages(shares: Iterable[float], digits: int = 0) -> list[float]:

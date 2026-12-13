@@ -1,4 +1,4 @@
-"""Altair charts for the dashboard. Labels shown to the user are German."""
+"""Altair charts for the dashboard. Labels follow the current language (see i18n.py)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
+from .i18n import SOURCE, day, language, tr
 from .plotting import DRAW, LOSS, TEXT, WIN, WIN_LIGHT
 from .theme import Theme
 
@@ -20,12 +21,17 @@ def season_result_bars(df: pd.DataFrame, colors: dict[str, str], theme: Theme) -
     return alt.Chart(df).mark_bar(stroke=theme.background, strokeWidth=2, cornerRadius=4).encode(
         x=alt.X("Season:N", title=None, sort=None, axis=season_axis(sorted(df["Season"].unique()))),
         y=alt.Y("Share:Q", stack="zero", title=None, scale=alt.Scale(domain=[0, 100], nice=False),
-                axis=alt.Axis(values=[0, 50, 100], labelExpr="datum.value + ' %'")),
+                axis=alt.Axis(values=[0, 50, 100], labelExpr=f"datum.value + '{tr(' %')}'")),
         color=alt.Color("Result:N", sort=None, scale=alt.Scale(domain=list(colors), range=list(colors.values()))),
         order=alt.Order("Order:Q"),
-        tooltip=[alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Result:N", title="Ergebnis"),
-                 alt.Tooltip("Count:Q", title="Spiele"), alt.Tooltip("Share:Q", title="Anteil (%)", format=".1f")],
+        tooltip=[alt.Tooltip("Season:N", title=tr("Saison")), alt.Tooltip("Result:N", title=tr("Ergebnis|outcome")),
+                 alt.Tooltip("Count:Q", title=tr("Spiele")), alt.Tooltip("Share:Q", title=tr("Anteil (%)"), format=".1f")],
     )
+
+
+def place_label() -> str:
+    """Vega expression for league positions on an axis."""
+    return "datum.value + '.'" if language() == SOURCE else "datum.value"
 
 
 def needs_point(values: pd.Series) -> pd.Series:
@@ -82,7 +88,7 @@ def position_chart(positions: pd.DataFrame, relegation: pd.Series, teams: int, b
     y_options = {
         "title": None,
         "scale": alt.Scale(domain=[0, teams + 1], reverse=True, nice=False, zero=False),
-        "axis": alt.Axis(values=[1, round(teams / 3), round(teams * 2 / 3), teams], labelExpr="datum.value + '.'"),
+        "axis": alt.Axis(values=[1, round(teams / 3), round(teams * 2 / 3), teams], labelExpr=place_label()),
     }
     base = alt.Chart(df).encode(x=alt.X("Season:N", title=None, sort=None, axis=season_axis(seasons)))
     y = alt.Y("Pos:Q", **y_options)
@@ -98,12 +104,12 @@ def position_chart(positions: pd.DataFrame, relegation: pd.Series, teams: int, b
         line = threshold.mark_line(interpolate="step", **dotted).encode(x=alt.X("Season:N", title=None, sort=None))
     relegation_zone = alt.layer(
         line,
-        latest.mark_text(text="Abstiegszone", align="left", baseline="middle", dx=12, fontSize=13,
+        latest.mark_text(text=tr("Abstiegszone"), align="left", baseline="middle", dx=12, fontSize=13,
                          color=theme.text_secondary).encode(x=alt.value("width")),
     )
     area = base.mark_area(interpolate="monotone", color=fade, opacity=0.22).encode(y=y, y2=alt.datum(teams + 1))
-    tooltip = [alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Pos:Q", title="Platz"),
-               alt.Tooltip("Pts:Q", title="Punkte"), alt.Tooltip("Played:Q", title="Spiele")]
+    tooltip = [alt.Tooltip("Season:N", title=tr("Saison")), alt.Tooltip("Pos:Q", title=tr("Platz")),
+               alt.Tooltip("Pts:Q", title=tr("Punkte")), alt.Tooltip("Played:Q", title=tr("Spiele"))]
     # The number sits inside the marker and on top of everything else, so no line can cross it
     badge = base.transform_filter("datum.Badge").encode(y=y, tooltip=tooltip)
     badges = alt.layer(
@@ -142,10 +148,10 @@ def points_chart(ppg: pd.DataFrame, line_colors: tuple[str, str], theme: Theme):
             _line(base, y, color),
             _points(base.transform_filter(f"datum['{name}Point']"), y, color, theme),
             base.transform_filter("datum.Last").mark_text(
-                align="left", dx=12, dy=offsets[name], fontSize=15, fontWeight=600, color=theme.text, text=name).encode(y=y),
+                align="left", dx=12, dy=offsets[name], fontSize=15, fontWeight=600, color=theme.text, text=tr(name)).encode(y=y),
         ]
-    tooltip = [alt.Tooltip("Season:N", title="Saison"),
-               *(alt.Tooltip(f"{name}:Q", title=name, format=".2f") for name in colors)]
+    tooltip = [alt.Tooltip("Season:N", title=tr("Saison")),
+               *(alt.Tooltip(f"{name}:Q", title=tr(name), format=".2f") for name in colors)]
     return alt.layer(*layers, _hover(base, colors, y_options, tooltip, theme))
 
 
@@ -156,9 +162,9 @@ def market_chart(seasons: pd.DataFrame, all_seasons: list[str], theme: Theme):
         x=alt.X("Season:N", title=None, sort=None, axis=season_axis(all_seasons)),
         y=alt.Y("Diff:Q", title=None, axis=alt.Axis(labelExpr="datum.value == 0 ? '0' : format(datum.value, '+d')", tickCount=5)),
         color=alt.condition("datum.Diff >= 0", alt.value(WIN), alt.value(LOSS)),
-        tooltip=[alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Points:Q", title="Punkte geholt"),
-                 alt.Tooltip("Expected:Q", title="Punkte erwartet", format=".1f"),
-                 alt.Tooltip("Diff:Q", title="Unterschied", format="+.1f")],
+        tooltip=[alt.Tooltip("Season:N", title=tr("Saison")), alt.Tooltip("Points:Q", title=tr("Punkte geholt")),
+                 alt.Tooltip("Expected:Q", title=tr("Punkte erwartet"), format=".1f"),
+                 alt.Tooltip("Diff:Q", title=tr("Unterschied"), format="+.1f")],
     )
     zero = alt.Chart(pd.DataFrame({"Diff": [0]})).mark_rule(color=theme.text_faint).encode(y="Diff:Q")
     return alt.layer(bars, zero)
@@ -196,8 +202,8 @@ def twins_chart(own: tuple[str, str, np.ndarray], twins: list[tuple[str, str, np
 
     x = alt.X("Match:Q", title=None, scale=alt.Scale(domain=[0, matches], nice=False),
               axis=alt.Axis(grid=False, values=[1, *range(5, matches + 1, 5)], format="d"))
-    tooltip = [alt.Tooltip("Name:N", title="Saison"), alt.Tooltip("Match:Q", title="Spiele"),
-               alt.Tooltip("Points:Q", title="Punkte")]
+    tooltip = [alt.Tooltip("Name:N", title=tr("Saison")), alt.Tooltip("Match:Q", title=tr("Spiele")),
+               alt.Tooltip("Points:Q", title=tr("Punkte"))]
     layers = []
     for entries, stroke, width in ((twins, theme.text_faint, 2), ([own], color, 4)):
         base = alt.Chart(course_data(entries)).encode(
@@ -227,8 +233,8 @@ def custom_chart(groups: pd.DataFrame, horizontal: bool, color: str, unit: str, 
     number_format = ".1f" if unit else ".2f"
     label = f"format(datum.value, '~g') + '{unit}'"
     value_axis = alt.Axis(labelExpr=label, tickCount=5)
-    tooltip = [alt.Tooltip("Group:N", title="Gruppe"), alt.Tooltip("Value:Q", title="Verein", format=number_format),
-               alt.Tooltip("League:Q", title="Liga-Schnitt", format=number_format), alt.Tooltip("Matches:Q", title="Spiele")]
+    tooltip = [alt.Tooltip("Group:N", title=tr("Gruppe")), alt.Tooltip("Value:Q", title=tr("Verein"), format=number_format),
+               alt.Tooltip("League:Q", title=tr("Liga-Schnitt"), format=number_format), alt.Tooltip("Matches:Q", title=tr("Spiele"))]
     base = alt.Chart(groups).encode(tooltip=tooltip)
     opacity = alt.condition("datum.Few", alt.value(0.35), alt.value(1))
     # The outline in the page colour keeps the tick visible on bars of any colour
@@ -256,10 +262,10 @@ def title_race_chart(course: pd.DataFrame, colors: dict[str, str], crests: dict[
     x = alt.X("Match:Q", title=None, scale=alt.Scale(domain=[1, max(matches, 2)], nice=False),
               axis=alt.Axis(grid=False, values=[1, *range(5, matches + 1, 5)], format="d"))
     y = alt.Y("Pos:Q", title=None, scale=alt.Scale(domain=[0.5, teams + 0.5], reverse=True, nice=False, zero=False),
-              axis=alt.Axis(values=[1, *range(5, teams + 1, 5)], labelExpr="datum.value + '.'"))
+              axis=alt.Axis(values=[1, *range(5, teams + 1, 5)], labelExpr=place_label()))
     color = alt.Color("Name:N", legend=None, scale=alt.Scale(domain=[names[t] for t in colors], range=list(colors.values())))
-    tooltip = [alt.Tooltip("Name:N", title="Verein"), alt.Tooltip("Match:Q", title="Spiele"),
-               alt.Tooltip("Pos:Q", title="Platz"), alt.Tooltip("Points:Q", title="Punkte")]
+    tooltip = [alt.Tooltip("Name:N", title=tr("Verein")), alt.Tooltip("Match:Q", title=tr("Spiele")),
+               alt.Tooltip("Pos:Q", title=tr("Platz")), alt.Tooltip("Points:Q", title=tr("Punkte"))]
     hovered = alt.selection_point(on="pointerover", clear="pointerout", fields=["Name"], empty=False)
     base = alt.Chart(df).encode(x=x, y=y, detail="Name:N", tooltip=tooltip)
     leading = alt.FieldOneOfPredicate("Name", [names[t] for t in leaders])
@@ -289,7 +295,7 @@ def trend_chart(values: pd.Series, color: str, unit: str, theme: Theme):
                  "axis": alt.Axis(tickCount=4, labelExpr=f"format(datum.value, '~g') + '{unit}'")}
     base = alt.Chart(df).encode(x=alt.X("Season:N", title=None, sort=None, axis=season_axis(seasons)))
     y = alt.Y("Value:Q", **y_options)
-    tooltip = [alt.Tooltip("Season:N", title="Saison"), alt.Tooltip("Value:Q", title="Wert", format=digits)]
+    tooltip = [alt.Tooltip("Season:N", title=tr("Saison")), alt.Tooltip("Value:Q", title=tr("Wert"), format=digits)]
     points = base.transform_filter("datum.Point")
     average = alt.Chart(pd.DataFrame({"Value": [values.mean()]})).mark_rule(
         color=theme.text_faint, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round").encode(y=y)
@@ -304,9 +310,9 @@ def season_course_chart(course: pd.DataFrame, teams: int, relegation: int, color
     x = alt.X("Match:Q", title=None, scale=alt.Scale(domain=[0.5, max(matches, 5) + 0.5], nice=False),
               axis=alt.Axis(grid=False, values=[1, *range(5, matches + 1, 5)], format="d"))
     y_options = {"title": None, "scale": alt.Scale(domain=[0, teams + 1], reverse=True, nice=False, zero=False),
-                 "axis": alt.Axis(values=[1, round(teams / 3), round(teams * 2 / 3), teams], labelExpr="datum.value + '.'")}
+                 "axis": alt.Axis(values=[1, round(teams / 3), round(teams * 2 / 3), teams], labelExpr=place_label())}
     y = alt.Y("Pos:Q", **y_options)
-    tooltip = [alt.Tooltip("Match:Q", title="Spiele"), alt.Tooltip("Pos:Q", title="Platz"), alt.Tooltip("Points:Q", title="Punkte")]
+    tooltip = [alt.Tooltip("Match:Q", title=tr("Spiele")), alt.Tooltip("Pos:Q", title=tr("Platz")), alt.Tooltip("Points:Q", title=tr("Punkte"))]
     base = alt.Chart(df).encode(x=x)
     threshold = alt.Chart(pd.DataFrame({"Pos": [relegation - 0.5]})).mark_rule(
         color=LOSS, strokeWidth=1.5, strokeDash=[2, 5], strokeCap="round").encode(y=y)
@@ -322,7 +328,7 @@ def elo_chart(course: pd.DataFrame, color: str, theme: Theme):
     """Elo rating over the years. `course` needs Date, Elo and Stint; years in another league are gaps."""
     y = alt.Y("Elo:Q", title=None, scale=alt.Scale(zero=False, nice=True, padding=12), axis=alt.Axis(tickCount=5, format="d"))
     x = alt.X("Date:T", title=None, axis=alt.Axis(grid=False, format="%Y", tickCount=6, labelOverlap=True))
-    tooltip = [alt.Tooltip("Date:T", title="Datum", format="%d.%m.%Y"), alt.Tooltip("Elo:Q", title="Elo", format=".0f")]
+    tooltip = [alt.Tooltip("Date:T", title=tr("Datum"), format=tr("%d.%m.%Y")), alt.Tooltip("Elo:Q", title=tr("Elo"), format=".0f")]
     base = alt.Chart(course).encode(x=x, y=y)
     nearest = alt.selection_point(nearest=True, on="pointerover", clear="pointerout", encodings=["x"], empty=False)
     hover = base.mark_point(size=90, filled=True, color=color, stroke=theme.background, strokeWidth=2).encode(
@@ -338,12 +344,12 @@ def elo_chart(course: pd.DataFrame, color: str, theme: Theme):
 def duel_chart(duels: pd.DataFrame, theme: Theme):
     """Goal difference of every match between two clubs; draws are short marks on the zero line."""
     margin = duels["GoalsFor"] - duels["GoalsAgainst"]
-    kinds = {"Heimsieg": WIN, "Auswärtssieg": WIN_LIGHT, "Remis": DRAW, "Niederlage": LOSS}
-    kind = np.select([(margin > 0) & duels["IsHome"], margin > 0, margin == 0], list(kinds)[:3], default="Niederlage")
+    kinds = {tr("Heimsieg"): WIN, tr("Auswärtssieg"): WIN_LIGHT, tr("Remis|one"): DRAW, tr("Niederlage"): LOSS}
+    kind = np.select([(margin > 0) & duels["IsHome"], margin > 0, margin == 0], list(kinds)[:3], default=tr("Niederlage"))
     df = pd.DataFrame({
         "Match": duels["Season"] + duels["Date"].dt.strftime(" %Y-%m-%d"), "Kind": kind,
         "Low": margin.where(margin != 0, -0.12), "High": np.where(margin == 0, 0.12, 0),
-        "Date": duels["Date"].dt.strftime("%d.%m.%Y"), "Venue": duels["IsHome"].map({True: "Zu Hause", False: "Auswärts"}),
+        "Date": duels["Date"].map(day), "Venue": duels["IsHome"].map({True: tr("Zu Hause"), False: tr("Auswärts")}),
         "Score": duels["GoalsFor"].astype(str) + ":" + duels["GoalsAgainst"].astype(str)})
     limit = max(3, int(margin.abs().max()))
     base = alt.Chart(df).encode(x=alt.X("Match:O", title=None, sort=None, axis=alt.Axis(
@@ -354,6 +360,6 @@ def duel_chart(duels: pd.DataFrame, theme: Theme):
         y2="High:Q",
         color=alt.Color("Kind:N", sort=None, legend=alt.Legend(columns=2), scale=alt.Scale(
             domain=[k for k in kinds if k in set(kind)], range=[c for k, c in kinds.items() if k in set(kind)])),
-        tooltip=[alt.Tooltip("Date:N", title="Datum"), alt.Tooltip("Venue:N", title="Spielort"), alt.Tooltip("Score:N", title="Ergebnis")])
+        tooltip=[alt.Tooltip("Date:N", title=tr("Datum")), alt.Tooltip("Venue:N", title=tr("Spielort")), alt.Tooltip("Score:N", title=tr("Ergebnis"))])
     zero = alt.Chart(pd.DataFrame({"Zero": [0]})).mark_rule(color=theme.text_faint, strokeWidth=1).encode(y="Zero:Q")
     return alt.layer(zero, bars)

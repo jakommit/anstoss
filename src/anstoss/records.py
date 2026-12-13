@@ -1,7 +1,8 @@
 """A club's record matches, streaks and scorelines.
 
 All functions work on one club's rows of the team view (see features.to_team_view) in
-chronological order. Labels are shown to the user and therefore German.
+chronological order. Streak names are German and translated
+when they are shown (see i18n.py).
 """
 
 from __future__ import annotations
@@ -9,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pandas as pd
+
+from .i18n import tr
 
 GRID_GOALS = 6  # the scoreline grid covers 0 to 6 goals per team
 
@@ -27,12 +30,12 @@ def record_matches(games: pd.DataFrame) -> list[tuple[str, pd.Series]]:
     goals = games["GoalsFor"] + games["GoalsAgainst"]
     home = games["IsHome"]
     records = [
-        ("Höchster Heimsieg", biggest(games[(margin > 0) & home], margin)),
-        ("Höchste Heimniederlage", biggest(games[(margin < 0) & home], -margin)),
-        ("Höchster Auswärtssieg", biggest(games[(margin > 0) & ~home], margin)),
-        ("Höchste Auswärtsniederlage", biggest(games[(margin < 0) & ~home], -margin)),
-        ("Torreichstes Spiel", biggest(games, goals)),
-        ("Torreichstes Remis", biggest(games[margin == 0], goals)),
+        (tr("Höchster Heimsieg"), biggest(games[(margin > 0) & home], margin)),
+        (tr("Höchste Heimniederlage"), biggest(games[(margin < 0) & home], -margin)),
+        (tr("Höchster Auswärtssieg"), biggest(games[(margin > 0) & ~home], margin)),
+        (tr("Höchste Auswärtsniederlage"), biggest(games[(margin < 0) & ~home], -margin)),
+        (tr("Torreichstes Spiel"), biggest(games, goals)),
+        (tr("Torreichstes Remis"), biggest(games[margin == 0], goals)),
     ]
     return [(label, match) for label, match in records if match is not None]
 

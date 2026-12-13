@@ -1,7 +1,7 @@
 """How a club does in certain situations: after a half-time lead, after a defeat, against strong teams, in one fixture.
 
 All functions work on the team view (see features.to_team_view), which is in chronological order.
-Names of situations are shown to the user and therefore German.
+Names of situations are German and translated when they are shown (see i18n.py).
 """
 
 from __future__ import annotations
@@ -10,10 +10,13 @@ import numpy as np
 import pandas as pd
 
 from . import builder, records
+from .i18n import tr
 
 HEAVY_DEFEAT = 3  # goals
 AFTER = {"W": "Nach einem Sieg", "D": "Nach einem Remis", "L": "Nach einer Niederlage"}
 AFTER_HEAVY = "Nach einer hohen Niederlage"
+# How the states of builder.HALF_TIMES are called as a starting point
+AT_HALF_TIME = {"Führung": "Führung zur Pause", "Gleichstand": "Gleichstand zur Pause", "Rückstand": "Rückstand zur Pause"}
 THIRDS = ["Oberes Drittel", "Mittleres Drittel", "Unteres Drittel"]
 
 
@@ -69,18 +72,18 @@ def current_run(duels: pd.DataFrame) -> tuple[int, str]:
         return int(holds[::-1].cumprod().sum())
 
     result = duels["Result"]
-    options = [(length(result == "W"), "Siege in Folge"), (length(result == "L"), "Niederlagen in Folge"),
-               (length(result == "D"), "Remis in Folge"),
-               (length(result != "L"), "Duelle ungeschlagen"), (length(result != "W"), "Duelle sieglos")]
+    options = [(length(result == "W"), tr("Siege in Folge")), (length(result == "L"), tr("Niederlagen in Folge")),
+               (length(result == "D"), tr("Remis in Folge")),
+               (length(result != "L"), tr("Duelle ungeschlagen")), (length(result != "W"), tr("Duelle sieglos"))]
     count, label = max(options, key=lambda option: option[0])  # the first one wins a tie, so "Siege" beats "ungeschlagen"
     if count == 1:
-        label = {"W": "Sieg im letzten Duell", "D": "Remis im letzten Duell", "L": "Niederlage im letzten Duell"}[result.iloc[-1]]
+        label = {"W": tr("Sieg im letzten Duell"), "D": tr("Remis im letzten Duell"), "L": tr("Niederlage im letzten Duell")}[result.iloc[-1]]
     return count, label
 
 
 def duel_records(duels: pd.DataFrame) -> list[tuple[str, pd.Series]]:
     """The club's highest win and highest defeat in a fixture, if there are any."""
     margin = duels["GoalsFor"] - duels["GoalsAgainst"]
-    found = [("Höchster Sieg", records.biggest(duels[margin > 0], margin)),
-             ("Höchste Niederlage", records.biggest(duels[margin < 0], -margin))]
+    found = [(tr("Höchster Sieg"), records.biggest(duels[margin > 0], margin)),
+             (tr("Höchste Niederlage"), records.biggest(duels[margin < 0], -margin))]
     return [(label, match) for label, match in found if match is not None]

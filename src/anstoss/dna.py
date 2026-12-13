@@ -1,7 +1,7 @@
 """What makes a club special: traits compared with the league, surprises and similar seasons.
 
-All functions work on the team view (see features.to_team_view). Titles and notes are shown to
-the user and therefore German.
+All functions work on the team view (see features.to_team_view). Titles and notes are
+German and translated when they are shown (see i18n.py).
 """
 
 from __future__ import annotations

@@ -1,7 +1,8 @@
 """League-wide statistics: partial tables, the course of a season, all-time table, league records and trends.
 
 Functions take the team view (see features.to_team_view) or the season tables (see
-features.season_tables). Labels are shown to the user and therefore German.
+features.season_tables). Names of tables and statistics are German and translated when they are
+shown (see i18n.py).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import pandas as pd
 
 from . import records
 from .features import POINTS, league_table
+from .i18n import tr
 
 
 def _half_time(games: pd.DataFrame) -> pd.DataFrame:
@@ -132,16 +134,16 @@ def record_seasons(tables: pd.DataFrame) -> list[tuple[str, pd.Series, str, str]
         return label, rows.loc[best], f"{values[best]}", unit
 
     return [
-        entry("Meiste Punkte", full, ordered["Pts"], "Punkte"),
-        entry("Wenigste Punkte", full, ordered["Pts"], "Punkte", highest=False),
-        entry("Meiste Tore", full, ordered["GF"], "Tore"),
-        entry("Wenigste Tore", full, ordered["GF"], "Tore", highest=False),
-        entry("Wenigste Gegentore", full, ordered["GA"], "Gegentore", highest=False),
-        entry("Meiste Gegentore", full, ordered["GA"], "Gegentore"),
-        entry("Größter Vorsprung", champions, lead, "Punkte"),
-        entry("Punktbester Zweiter", runners_up, runners_up["Pts"], "Punkte"),
-        entry("Schwächster Meister", champions, champions["Pts"], "Punkte", highest=False),
-        entry("Punktbester Letzter", last, last["Pts"], "Punkte"),
+        entry(tr("Meiste Punkte"), full, ordered["Pts"], tr("Punkte")),
+        entry(tr("Wenigste Punkte"), full, ordered["Pts"], tr("Punkte"), highest=False),
+        entry(tr("Meiste Tore"), full, ordered["GF"], tr("Tore")),
+        entry(tr("Wenigste Tore"), full, ordered["GF"], tr("Tore"), highest=False),
+        entry(tr("Wenigste Gegentore"), full, ordered["GA"], tr("Gegentore"), highest=False),
+        entry(tr("Meiste Gegentore"), full, ordered["GA"], tr("Gegentore")),
+        entry(tr("Größter Vorsprung"), champions, lead, tr("Punkte")),
+        entry(tr("Punktbester Zweiter"), runners_up, runners_up["Pts"], tr("Punkte")),
+        entry(tr("Schwächster Meister"), champions, champions["Pts"], tr("Punkte"), highest=False),
+        entry(tr("Punktbester Letzter"), last, last["Pts"], tr("Punkte")),
     ]
 
 

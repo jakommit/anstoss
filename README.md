@@ -67,6 +67,16 @@ Run the tests: `uv run pytest`
 If downloads fail with `CERTIFICATE_VERIFY_FAILED`, the python.org installer's certificates are missing.
 Run `/Applications/Python 3.13/Install Certificates.command` once.
 
+## Working on several things at once
+
+Every Claude Code session works in its own worktree: a separate folder under `.claude/worktrees/` with its own branch,
+environment and copy of the match data. `CLAUDE.md` tells the sessions to do so, nothing has to be set up by hand.
+
+- `scripts/ship.sh` puts finished commits live: rebase onto the latest main, tests, push. It can run in several worktrees
+  at the same time.
+- The main folder only follows: it is updated when a Claude session starts, or with `git pull`.
+- `git worktree list` shows all worktrees, `git worktree remove <path>` deletes one. Git refuses if it has uncommitted changes.
+
 ## Structure
 
 ```
@@ -104,6 +114,7 @@ src/anstoss/
 scripts/           build_tables.py: compares computed tables with the official ones
                    backtest_simulation.py: checks the season forecast against past seasons
                    build_number_font.py: builds the small number font for tables
+                   ship.sh: rebase, test and push to main; update_main.sh: updates the main folder
 tests/             small tests for the feature logic
 reports/figures/   exported charts (club charts carry the team name in the file name)
 ```

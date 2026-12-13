@@ -1,0 +1,4 @@
+# Files that Git ignores but that every new worktree needs (used by Claude Code, .gitignore syntax).
+# Not .venv: it points to the source code of the folder it was created in. uv builds a new one in seconds.
+data/raw/*.csv
+data/processed/*

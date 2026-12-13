@@ -31,7 +31,7 @@ import streamlit as st
 
 import anstoss
 
-from anstoss import builder, charts, clubs, config, data, dna, features, model, picker, records, simulation, standings
+from anstoss import builder, charts, clubs, config, data, dna, features, model, picker, records, simulation, situations, standings
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
 from anstoss.plotting import DRAW, LOSS, RESULT_COLORS, WIN, WIN_LIGHT
@@ -186,6 +186,20 @@ img[src$="#invert"] { filter: invert(1); }
 .streak .value { font: 600 1.9rem/1 Barlow Condensed, sans-serif; text-align: right; white-space: nowrap; }
 .streak .value small { font-size: 1.3rem; color: var(--text-secondary); }
 
+/* Results per situation: name, bar of wins, draws and losses, points per game */
+.outcome { display: grid; grid-template-columns: 240px 1fr 5.5rem; align-items: center; gap: 0 20px; padding: 16px 0;
+  border-top: 1px solid var(--grid); }
+.outcome:first-child { border-top: none; }
+.outcome .name { font-weight: 600; line-height: 1.25; }
+.outcome .note { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
+.outcome .bar { display: flex; gap: 3px; height: 18px; }
+.outcome .bar div { border-radius: 5px; }
+.outcome .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: .85rem; color: var(--text-secondary); }
+.outcome .legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.outcome .legend i { width: 7px; height: 7px; border-radius: 50%; }
+.outcome > :last-child { text-align: right; white-space: nowrap; }
+.outcome .value { font: 600 1.9rem/1.1 Barlow Condensed, sans-serif; }
+
 /* Scoreline grid: own goals from left to right, goals against from top to bottom */
 .bingo { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .bingo div { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; height: 72px;
@@ -230,6 +244,9 @@ img[src$="#invert"] { filter: invert(1); }
   .trait .rank { grid-column: 1 / -1; }
   .streak { grid-template-columns: 1fr auto; gap: 8px 12px; }
   .streak > .track, .streak .progress { grid-column: 1 / -1; grid-row: 2; }
+  .outcome { grid-template-columns: 1fr auto; gap: 10px 12px; }
+  .outcome .results { grid-column: 1 / -1; grid-row: 2; }
+  .outcome .legend { gap: 2px 10px; }
   .bingo { gap: 4px; }
   .bingo div { height: 52px; border-radius: 9px; }
   .bingo b { font-size: 1.25rem; }
@@ -614,36 +631,6 @@ def overview_tab(league, matches, team_view, tables, team):
                f"Höchststand: {peak['Elo']:.0f} am {peak['Date']:%d.%m.%Y}, Tiefststand: {low['Elo']:.0f} am {low['Date']:%d.%m.%Y}. "
                "Lücken: Jahre in einer anderen Liga.")
 
-    opponents = games.groupby("Opponent").agg(
-        Played=("Points", "size"),
-        Wins=("Result", lambda r: (r == "W").sum()),
-        Draws=("Result", lambda r: (r == "D").sum()),
-        Losses=("Result", lambda r: (r == "L").sum()),
-        PPG=("Points", "mean"),
-    ).query("Played >= @MIN_MEETINGS").sort_values("PPG", ascending=False)
-    if opponents.empty:
-        st.subheader("Lieblings- und Angstgegner")
-        st.info(f"Noch kein Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06.")
-        return
-    show_chart, show_table = section("Lieblings- und Angstgegner", "opponents")
-    if show_chart:
-        # With few opponents, split the list so that nobody shows up on both sides
-        favourites = opponents.head(min(TOP_OPPONENTS, (len(opponents) + 1) // 2))
-        bogeys = opponents.iloc[len(favourites):].tail(TOP_OPPONENTS).iloc[::-1]
-        for column, label, group in zip(st.columns(2, gap="medium"), ("Lieblingsgegner", "Angstgegner"),
-                                        (favourites, bogeys)):
-            if not group.empty:
-                with column:
-                    st.html(f'<div style="font-weight:600;font-size:1.15rem">{label}</div>')
-                    opponent_cards(group)
-    if show_table:
-        data_table(["Gegner", "Sp.", "S", "U", "N", "Schnitt"], [
-            [f"<div>{crest(name, 28)}<span>{escape(team_name(name))}</span></div>",
-             r.Played, r.Wins, r.Draws, r.Losses, number(r.PPG)]
-            for name, r in zip(opponents.index, opponents.itertuples())])
-    st.caption(f"Sortiert nach Punkten pro Spiel, nur Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06. "
-               f"Durchschnitt gegen alle Gegner: {number(games['Points'].mean())} Punkte pro Spiel.")
-
 
 def trait_value(trait, value):
     text = signed(value, trait.digits) if trait.signed else number(value, trait.digits)
@@ -691,6 +678,187 @@ def match_cards(entries):
         f'<div class="note">{escape(note)}</div></div><div><div class="value">{escape(value)}</div>'
         f'<div class="note" style="text-align:right">{escape(unit)}</div></div></div>'
         for team, name, note, value, unit in entries))
+
+
+def outcome_rows(table, league=True):
+    """One bar of wins, draws and losses per situation. `table` comes from situations.balance."""
+    body = ""
+    for r in table.itertuples():
+        counts = [("Siege", r.W, WIN), ("Remis", r.D, DRAW), ("Niederlagen", r.L, LOSS)]
+        shares = rounded_percentages([n / r.Played for _, n, _ in counts])
+        bar = "".join(f'<div style="flex:{n} 0 0;background:{color}"></div>' for _, n, color in counts if n)
+        legend = "".join(f'<span><i style="background:{color}"></i>{share:.0f} % {label}</span>'
+                         for (label, _, color), share in zip(counts, shares))
+        yardstick = f'<div class="note">Liga: {number(r.League)}</div>' if league else '<div class="note">Pkt./Spiel</div>'
+        body += (f'<div class="outcome"><div><div class="name">{escape(r.Group)}</div>'
+                 f'<div class="note">{r.Played} {"Spiel" if r.Played == 1 else "Spiele"}</div></div>'
+                 f'<div class="results"><div class="bar">{bar}</div><div class="legend">{legend}</div></div>'
+                 f'<div><div class="value">{number(r.PPG)}</div>{yardstick}</div></div>')
+    st.html(f'<div style="padding:4px 20px;{CARD}">{body}</div>')
+
+
+def outcome_table(label, table, league=True):
+    data_table([label, "Sp.", "S", "U", "N", "Schnitt"], [
+        [f"<div><span>{escape(r.Group)}{f'<small>Liga: {number(r.League)}</small>' if league else ''}</span></div>",
+         r.Played, r.W, r.D, r.L, number(r.PPG)] for r in table.itertuples()])
+
+
+def opponents_tab(team_view, tables, team):
+    """Record against single clubs and against strong and weak ones."""
+    games = team_view[team_view["Team"] == team]
+    duel_section(team_view, tables, team, games)
+
+    show_chart, show_table = section("Gegen starke und schwache Gegner", "strength")
+    strength = situations.by_opponent_strength(team_view, tables, team)
+    if show_chart:
+        outcome_rows(strength)
+    if show_table:
+        outcome_table("Gegner aus", strength)
+    st.caption("Punkte pro Spiel, aufgeteilt nach dem Tabellenplatz des Gegners am Ende der jeweiligen Saison, in der laufenden nach dem aktuellen. "
+               "Liga: Schnitt aller Vereine gegen dieselbe Gruppe.")
+
+    favourites_section(games)
+
+
+def duel_section(team_view, tables, team, games):
+    meetings = games.groupby("Opponent").agg(Last=("Season", "max"), Count=("Date", "size"), Date=("Date", "max"))
+    opponent = st.session_state.get("duel")
+    if opponent not in meetings.index:
+        opponent = meetings.sort_values(["Last", "Count", "Date"]).index[-1]  # the most frequent current one
+    left, _ = st.columns(2)
+    with left:
+        picker.field("Gegner", "duel", club_item(opponent), "Gegner wählen", lambda: club_options(list(meetings.index), tables),
+                     lambda picked: st.session_state.update(duel=picked))
+    duels = games[games["Opponent"] == opponent]
+    fixture_header(team, opponent)
+    shares = duels["Result"].value_counts(normalize=True)
+    probability_bar([("Siege", shares.get("W", 0), WIN), ("Remis", shares.get("D", 0), DRAW), ("Niederlagen", shares.get("L", 0), LOSS)])
+    st.space("medium")
+    run, run_label = situations.current_run(duels)
+    figure_cards([
+        ("Duelle", f"{len(duels)}", f"seit {duels['Season'].iloc[0]}"),
+        ("Punkte pro Spiel", number(duels["Points"].mean()), f"gegen alle Gegner: {number(games['Points'].mean())}"),
+        ("Tore", f"{duels['GoalsFor'].sum()}:{duels['GoalsAgainst'].sum()}", "aus Vereinssicht"),
+        ("Aktuelle Serie", f"{run}", run_label),
+    ])
+
+    show_chart, show_table = section("Alle Duelle", "duels")
+    if show_chart:
+        show(charts.duel_chart(duels, theme()), height=280)
+        extremes = situations.duel_records(duels)
+        for column, (label, m) in zip(st.columns(2, gap="medium"), extremes):
+            with column:
+                match_cards([(opponent, label, f"{'Zu Hause' if m['IsHome'] else 'Auswärts'}, {m['Date']:%d.%m.%Y}",
+                              f"{m['GoalsFor']}:{m['GoalsAgainst']}", "")])
+    if show_table:
+        data_table(["Datum", "Spielort", "Pause", "Ergebnis"], [
+            [f'<div><span>{r.Date:%d.%m.%Y}</span></div>', f'<span class="text">{"Zu Hause" if r.IsHome else "Auswärts"}</span>',
+             half_time_score(r), f"{r.GoalsFor}:{r.GoalsAgainst}"] for r in duels[::-1].itertuples()])
+    st.caption(("Tordifferenz je Spiel, das jüngste rechts. " if show_chart else "") + "Ligaspiele seit 2005/06, Ergebnisse aus Vereinssicht. "
+               "Pokalspiele und Duelle in anderen Ligen sind nicht dabei.")
+
+    show_chart, show_table = section(f"Zu Hause und auswärts gegen {team_name(opponent)}", "duel_venues")
+    venues = situations.balance(duels, duels["IsHome"].map({True: "Zu Hause", False: "Auswärts"}), team, ["Zu Hause", "Auswärts"])
+    if show_chart:
+        outcome_rows(venues, league=False)
+    if show_table:
+        outcome_table("Spielort", venues, league=False)
+
+
+def half_time_score(match):
+    return "–" if pd.isna(match.HalfTimeFor) else f"{match.HalfTimeFor:.0f}:{match.HalfTimeAgainst:.0f}"
+
+
+def favourites_section(games):
+    opponents = games.groupby("Opponent").agg(
+        Played=("Points", "size"),
+        Wins=("Result", lambda r: (r == "W").sum()),
+        Draws=("Result", lambda r: (r == "D").sum()),
+        Losses=("Result", lambda r: (r == "L").sum()),
+        PPG=("Points", "mean"),
+    ).query("Played >= @MIN_MEETINGS").sort_values("PPG", ascending=False)
+    if opponents.empty:
+        st.subheader("Lieblings- und Angstgegner")
+        st.info(f"Noch kein Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06.")
+        return
+    show_chart, show_table = section("Lieblings- und Angstgegner", "opponents")
+    if show_chart:
+        # With few opponents, split the list so that nobody shows up on both sides
+        favourites = opponents.head(min(TOP_OPPONENTS, (len(opponents) + 1) // 2))
+        bogeys = opponents.iloc[len(favourites):].tail(TOP_OPPONENTS).iloc[::-1]
+        for column, label, group in zip(st.columns(2, gap="medium"), ("Lieblingsgegner", "Angstgegner"),
+                                        (favourites, bogeys)):
+            if not group.empty:
+                with column:
+                    st.html(f'<div style="font-weight:600;font-size:1.15rem">{label}</div>')
+                    opponent_cards(group)
+    if show_table:
+        data_table(["Gegner", "Sp.", "S", "U", "N", "Schnitt"], [
+            [f"<div>{crest(name, 28)}<span>{escape(team_name(name))}</span></div>",
+             r.Played, r.Wins, r.Draws, r.Losses, number(r.PPG)]
+            for name, r in zip(opponents.index, opponents.itertuples())])
+    st.caption(f"Sortiert nach Punkten pro Spiel, nur Gegner mit mindestens {MIN_MEETINGS} Duellen seit 2005/06. "
+               f"Durchschnitt gegen alle Gegner: {number(games['Points'].mean())} Punkte pro Spiel.")
+
+
+def course_tab(team_view, team):
+    """How matches develop after the break, and how the club reacts to its previous result."""
+    games = team_view[team_view["Team"] == team]
+    known = games.dropna(subset=["HalfTimeFor", "HalfTimeAgainst"])
+    if known.empty:
+        st.info("Für diesen Verein gibt es keine Halbzeitstände.")
+    else:
+        half_time_section(team_view, team, known)
+
+    show_chart, show_table = section("Reaktion auf das letzte Spiel", "reaction")
+    reaction = situations.after_result(team_view, team)
+    if show_chart:
+        outcome_rows(reaction)
+    if show_table:
+        outcome_table("Situation", reaction)
+    st.caption(f"Ergebnis des nächsten Ligaspiels derselben Saison. Hohe Niederlage: mindestens {situations.HEAVY_DEFEAT} Tore Unterschied, "
+               f"auch in der Zeile darüber enthalten. Durchschnitt über alle Spiele: {number(games['Points'].mean())} Punkte. "
+               "Liga: Schnitt aller Vereine in derselben Lage. Nach Siegen liegt er höher, weil starke Vereine öfter gewinnen.")
+
+
+def half_time_section(team_view, team, known):
+    states = situations.by_half_time(team_view, team)
+    by_state = states.set_index("Group").reindex(builder.HALF_TIMES, fill_value=0)
+    ahead, behind = by_state.loc["Führung"], by_state.loc["Rückstand"]
+    goals, early = known["GoalsFor"].sum(), known["HalfTimeFor"].sum()
+    figures = [("Spiele gedreht", f"{behind['W']:.0f}", f"Siege nach {behind['Played']:.0f} Pausenrückständen"),
+               ("Führung verspielt", f"{ahead['D'] + ahead['L']:.0f}", f"von {ahead['Played']:.0f} Pausenführungen nicht gewonnen")]
+    if goals:
+        figures.append(("Tore nach der Pause", percent(1 - early / goals), f"{goals - early:.0f} von {goals} Toren"))
+    figure_cards(figures)
+
+    show_chart, show_table = section("Von der Halbzeit zum Endstand", "half_time")
+    titles = {"Führung": "Führung zur Pause", "Gleichstand": "Gleichstand zur Pause", "Rückstand": "Rückstand zur Pause"}
+    states = states.assign(Group=states["Group"].map(titles))
+    if show_chart:
+        outcome_rows(states)
+    if show_table:
+        outcome_table("Halbzeit", states)
+    st.caption(f"Was aus dem Halbzeitstand wurde, rechts die Punkte pro Spiel. Grundlage: {len(known)} Ligaspiele seit 2005/06. "
+               "Liga: Schnitt aller Vereine in derselben Lage.")
+
+    rescued, wasted = situations.turnarounds(known)
+    if rescued.empty and wasted.empty:
+        return
+    show_chart, show_table = section("Aufholjagden und verspielte Führungen", "turnarounds")
+    if show_chart:
+        for column, label, group in zip(st.columns(2, gap="medium"), ("Größte Aufholjagden", "Verspielte Führungen"), (rescued, wasted)):
+            if not group.empty:
+                with column:
+                    column_title(label)
+                    match_cards([(r.Opponent, team_name(r.Opponent), f"{'Zu Hause' if r.IsHome else 'Auswärts'}, {r.Date:%d.%m.%Y}. "
+                                  f"Zur Pause {half_time_score(r)}", f"{r.GoalsFor}:{r.GoalsAgainst}", "") for r in group.itertuples()])
+    if show_table:
+        data_table(["Gegner", "Pause", "Ergebnis"], [
+            [club_cell(r.Opponent, f"{'Zu Hause' if r.IsHome else 'Auswärts'}, {r.Date:%d.%m.%Y}"), half_time_score(r), f"{r.GoalsFor}:{r.GoalsAgainst}"]
+            for group in (rescued, wasted) for r in group.itertuples()])
+    st.caption("Die höchsten Pausenrückstände, aus denen noch Punkte wurden, und die höchsten Pausenführungen ohne Sieg. "
+               "Ergebnisse aus Vereinssicht. Zwischenstände innerhalb einer Halbzeit enthalten die Daten nicht.")
 
 
 def dna_tab(league, team_view, tables, team, seasons):
@@ -1484,7 +1652,8 @@ def restore_from_url():
         return
     code = st.query_params.get("league")
     if code in LEAGUES:
-        st.session_state.update(league=code, club=st.query_params.get("club"), against=st.query_params.get("against"))
+        st.session_state.update(league=code, club=st.query_params.get("club"),
+                                against=st.query_params.get("against"), duel=st.query_params.get("duel"))
 
 
 def share(**params):
@@ -1544,16 +1713,20 @@ def main():
             if tab.open:
                 with tab:
                     page()
-        share(club=None, against=None)
+        share(club=None, against=None, duel=None)
         return
 
     page_header(team_name(team), crest(team, 80), clubs.get(team).primary)
-    overview, venues, traits, record, forecast, custom = st.tabs(
-        ["Übersicht", "Heim & auswärts", "DNA", "Rekorde", "Prognose", "Baukasten"], key="tab", bind="query-params")
+    overview, venues, versus, course, traits, record, forecast, custom = st.tabs(
+        ["Übersicht", "Heim & auswärts", "Gegner", "Spielverlauf", "DNA", "Rekorde", "Prognose", "Baukasten"], key="tab", bind="query-params")
     with overview:
         overview_tab(league, matches, team_view, tables, team)
     with venues:
         venue_tab(team_view, team, seasons)
+    with versus:
+        opponents_tab(team_view, tables, team)
+    with course:
+        course_tab(team_view, team)
     with traits:
         dna_tab(league, team_view, tables, team, seasons)
     with record:
@@ -1562,7 +1735,7 @@ def main():
         forecast_tab(league, matches, team_view, tables, team)
     with custom:
         builder_tab(league, team_view, tables, team, seasons)
-    share(club=team, against=st.session_state.get("against"))
+    share(club=team, against=st.session_state.get("against"), duel=st.session_state.get("duel"))
 
 
 main()

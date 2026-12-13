@@ -70,7 +70,8 @@ Run `/Applications/Python 3.13/Install Certificates.command` once.
 ## Structure
 
 ```
-app.py             Streamlit dashboard: club view (overview, home/away, DNA, records, forecast, builder) and
+app.py             Streamlit dashboard: club view (overview, home/away, opponents, course of matches, DNA,
+                   records, forecast, builder) and
                    league view (table, season forecast, records, home advantage, trends, comparison of all leagues)
 static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures),
                    Iosevka Charon Mono (numbers in tables), all SIL OFL
@@ -94,6 +95,7 @@ src/anstoss/
   plotting.py      consistent plot style
   records.py       record matches, streaks and scorelines of a club
   simulation.py    season forecast: plays the remaining matches many times
+  situations.py    a club's results by half-time score, previous result, opponent strength and in single fixtures
   standings.py     partial tables, course of a season, all-time table, league records, trends, league comparison
   theme.py         light and dark colours of the dashboard
   reference/       clubs.csv and the official final tables
@@ -118,15 +120,14 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   (`scripts/backtest_simulation.py`): clubs given a 70 to 80 % chance of the title won it in 75 % of the cases. After
   40 % of the matches the final points are off by 5.9 on average, simple extrapolation by 7.4. The 75 % is also quoted
   in the app, so update it there when the model changes.
+- **Strong and weak opponents** are split by their final position in the season of the match (current one in the running
+  season), in thirds of the table. This looks back on purpose and must not be used as a model feature.
 - **League tabs are lazy:** only the open tab is computed, because the comparison needs the data of all leagues.
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
   or parameter breaks links that were saved before.
 - **Language:** code, comments and documentation are in English. User-facing text (chart labels, printed output,
   table headers) is currently German. Table headers are mapped from English column names in `labels.py`.
 
-## Ideas for later
+## Roadmap
 
-- Combine the 1st and 2nd division so promotions and relegations are covered without gaps
-- Compare several clubs directly (e.g. league position over time for 2–3 teams)
-- Expected goals (xG) as a feature, e.g. from Understat or FBref
-- Poisson model for exact scores
+Proposals for what comes next are collected in [ROADMAP.md](ROADMAP.md).

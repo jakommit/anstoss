@@ -13,7 +13,7 @@ import pandas as pd
 GRID_GOALS = 6  # the scoreline grid covers 0 to 6 goals per team
 
 
-def _biggest(games: pd.DataFrame, size: pd.Series) -> pd.Series | None:
+def biggest(games: pd.DataFrame, size: pd.Series) -> pd.Series | None:
     """The match with the largest `size`; ties go to the one with more goals, then to the latest."""
     if games.empty:
         return None
@@ -27,12 +27,12 @@ def record_matches(games: pd.DataFrame) -> list[tuple[str, pd.Series]]:
     goals = games["GoalsFor"] + games["GoalsAgainst"]
     home = games["IsHome"]
     records = [
-        ("Höchster Heimsieg", _biggest(games[(margin > 0) & home], margin)),
-        ("Höchste Heimniederlage", _biggest(games[(margin < 0) & home], -margin)),
-        ("Höchster Auswärtssieg", _biggest(games[(margin > 0) & ~home], margin)),
-        ("Höchste Auswärtsniederlage", _biggest(games[(margin < 0) & ~home], -margin)),
-        ("Torreichstes Spiel", _biggest(games, goals)),
-        ("Torreichstes Remis", _biggest(games[margin == 0], goals)),
+        ("Höchster Heimsieg", biggest(games[(margin > 0) & home], margin)),
+        ("Höchste Heimniederlage", biggest(games[(margin < 0) & home], -margin)),
+        ("Höchster Auswärtssieg", biggest(games[(margin > 0) & ~home], margin)),
+        ("Höchste Auswärtsniederlage", biggest(games[(margin < 0) & ~home], -margin)),
+        ("Torreichstes Spiel", biggest(games, goals)),
+        ("Torreichstes Remis", biggest(games[margin == 0], goals)),
     ]
     return [(label, match) for label, match in records if match is not None]
 

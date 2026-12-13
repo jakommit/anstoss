@@ -59,7 +59,7 @@ def _venue(view: pd.DataFrame) -> pd.Series:
     return view["IsHome"].map({is_home: name for name, is_home in VENUES.items()})
 
 
-def _half_time(view: pd.DataFrame) -> pd.Series:
+def half_time_state(view: pd.DataFrame) -> pd.Series:
     """State at half-time; None where the score is unknown."""
     lead = view["HalfTimeFor"] - view["HalfTimeAgainst"]
     return pd.Series(np.select([lead > 0, lead == 0, lead < 0], HALF_TIMES, default=None), index=view.index, dtype=object)
@@ -84,7 +84,7 @@ GROUPINGS = {
     "Monat": Grouping(lambda v: v["Date"].dt.month.map(MONTHS), list(MONTHS.values()), "je Monat"),
     "Wochentag": Grouping(lambda v: v["Date"].dt.day_of_week.map(dict(enumerate(WEEKDAYS))), WEEKDAYS, "je Wochentag"),
     "Spielort": Grouping(_venue, list(VENUES), "nach Spielort"),
-    "Halbzeitstand": Grouping(_half_time, HALF_TIMES, "nach Halbzeitstand"),
+    "Halbzeitstand": Grouping(half_time_state, HALF_TIMES, "nach Halbzeitstand"),
     "Rolle": Grouping(_role, ROLES, "nach Rolle laut Wettquoten"),
 }
 
@@ -125,7 +125,7 @@ def select(team_view: pd.DataFrame, query: Query) -> pd.DataFrame:
     if query.venue != ALL:
         view = view[view["IsHome"] == VENUES[query.venue]]
     if query.half_time != ALL:
-        view = view[_half_time(view) == query.half_time]
+        view = view[half_time_state(view) == query.half_time]
     if query.role != ALL:
         view = view[_role(view) == query.role]
     view = view.assign(Value=METRICS[query.metric].value(view).astype(float), Group=GROUPINGS[query.grouping].key(view))

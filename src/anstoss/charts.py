@@ -6,7 +6,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
-from .plotting import LOSS, TEXT, WIN
+from .plotting import DRAW, LOSS, TEXT, WIN, WIN_LIGHT
 from .theme import Theme
 
 
@@ -333,3 +333,27 @@ def elo_chart(course: pd.DataFrame, color: str, theme: Theme):
     latest = alt.Chart(course.tail(1)).mark_point(
         size=150, filled=True, color=color, stroke=theme.background, strokeWidth=3, opacity=1).encode(x=x, y=y)
     return alt.layer(average, line, hover, latest)
+
+
+def duel_chart(duels: pd.DataFrame, theme: Theme):
+    """Goal difference of every match between two clubs; draws are short marks on the zero line."""
+    margin = duels["GoalsFor"] - duels["GoalsAgainst"]
+    kinds = {"Heimsieg": WIN, "Auswärtssieg": WIN_LIGHT, "Remis": DRAW, "Niederlage": LOSS}
+    kind = np.select([(margin > 0) & duels["IsHome"], margin > 0, margin == 0], list(kinds)[:3], default="Niederlage")
+    df = pd.DataFrame({
+        "Match": duels["Season"] + duels["Date"].dt.strftime(" %Y-%m-%d"), "Kind": kind,
+        "Low": margin.where(margin != 0, -0.12), "High": np.where(margin == 0, 0.12, 0),
+        "Date": duels["Date"].dt.strftime("%d.%m.%Y"), "Venue": duels["IsHome"].map({True: "Zu Hause", False: "Auswärts"}),
+        "Score": duels["GoalsFor"].astype(str) + ":" + duels["GoalsAgainst"].astype(str)})
+    limit = max(3, int(margin.abs().max()))
+    base = alt.Chart(df).encode(x=alt.X("Match:O", title=None, sort=None, axis=alt.Axis(
+        labelAngle=0, grid=False, values=list(df["Match"][::-1][::6]), labelExpr="slice(datum.label, 0, 7)", labelOverlap=True)))
+    bars = base.mark_bar(cornerRadius=4, width=alt.RelativeBandSize(0.75)).encode(
+        y=alt.Y("Low:Q", title=None, scale=alt.Scale(domain=[-limit, limit]), axis=alt.Axis(
+            tickMinStep=1, labelExpr="(datum.value > 0 ? '+' : datum.value < 0 ? '−' : '') + abs(datum.value)")),
+        y2="High:Q",
+        color=alt.Color("Kind:N", sort=None, legend=alt.Legend(columns=2), scale=alt.Scale(
+            domain=[k for k in kinds if k in set(kind)], range=[c for k, c in kinds.items() if k in set(kind)])),
+        tooltip=[alt.Tooltip("Date:N", title="Datum"), alt.Tooltip("Venue:N", title="Spielort"), alt.Tooltip("Score:N", title="Ergebnis")])
+    zero = alt.Chart(pd.DataFrame({"Zero": [0]})).mark_rule(color=theme.text_faint, strokeWidth=1).encode(y="Zero:Q")
+    return alt.layer(zero, bars)

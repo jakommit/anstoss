@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import pytest
 
-from anstoss import builder, charts, clubs, data, dna, features, labels, leagues, model, records, simulation, standings, theme
+from anstoss import builder, charts, clubs, data, dna, features, labels, leagues, model, records, simulation, situations, standings, theme
 
 
 @pytest.fixture
@@ -341,3 +341,43 @@ def test_elo_course_ends_with_the_current_rating(matches):
     course = features.elo_course(matches, elo, "Mainz")
     assert len(course) == 6 and course["Elo"].iloc[0] == 1500
     assert course["Elo"].iloc[-1] == elo.attrs["final_ratings"]["Mainz"]
+
+
+def test_balance_by_half_time_and_previous_result(matches):
+    view = features.to_team_view(matches.assign(HTHG=[0, 1, 0, 0, 2, 1, 0], HTAG=[1, 0, 0, 1, 0, 0, 0]))
+    half_time = situations.by_half_time(view, "Mainz").set_index("Group")
+    assert half_time.loc["Rückstand", ["Played", "W", "D", "L"]].tolist() == [3, 1, 1, 1]
+    assert half_time["Played"].sum() == 5
+    after = situations.after_result(view, "Mainz").set_index("Group")
+    # Draw, win, win, 0:4 defeat, defeat: the first match has no predecessor, the heavy defeat counts twice
+    assert after["Played"].to_dict() == {"Nach einem Sieg": 2, "Nach einem Remis": 1, "Nach einer Niederlage": 1,
+                                         "Nach einer hohen Niederlage": 1}
+    assert after.loc["Nach einem Sieg", "PPG"] == 1.5
+
+
+def test_balance_by_opponent_strength(matches):
+    view = features.to_team_view(matches)
+    strength = situations.by_opponent_strength(view, features.season_tables(view), "Mainz").set_index("Group")
+    assert strength["Played"].to_dict() == {"Oberes Drittel": 3, "Unteres Drittel": 2}
+    assert strength.loc["Unteres Drittel", "PPG"] == 3
+
+
+def test_turnarounds(matches):
+    view = features.to_team_view(matches.assign(HTHG=[0, 1, 0, 0, 2, 1, 0], HTAG=[1, 0, 0, 1, 0, 0, 0]))
+    rescued, wasted = situations.turnarounds(view[view["Team"] == "Mainz"])
+    assert rescued["Opponent"].tolist() == ["Dortmund", "Bayern Munich"] and wasted.empty
+
+
+@pytest.mark.parametrize("results, expected", [
+    ("LWW", (2, "Siege in Folge")), ("LWD", (2, "Duelle ungeschlagen")), ("WLDL", (3, "Duelle sieglos")),
+    ("WL", (1, "Niederlage im letzten Duell")), ("WDD", (3, "Duelle ungeschlagen")),
+])
+def test_current_run(results, expected):
+    assert situations.current_run(pd.DataFrame({"Result": list(results)})) == expected
+
+
+def test_balance_skips_situations_the_club_never_had(matches):
+    view = features.to_team_view(matches)
+    after = situations.after_result(view, "Bayern Munich")
+    assert "Nach einer hohen Niederlage" not in after["Group"].tolist()
+    assert after["Played"].dtype == int and after.notna().all().all()

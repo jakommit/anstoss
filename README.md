@@ -50,7 +50,7 @@ Wikipedia.
 2. In `src/anstoss/leagues.py`: check the relegation and promotion places and update `deductions` for the running season.
    Deductions are not part of the match data, so new ones have to be added there by hand.
 3. Add promoted clubs that are new to the data to `src/anstoss/reference/clubs.csv`
-   (`crest_dark` is only needed if the crest is hard to see on a dark page)
+   (`crest_dark` is only needed if the crest is hard to see on a dark page, `name_en` if the English name differs)
 
 ## Setup (macOS)
 
@@ -88,7 +88,8 @@ src/anstoss/
   data.py          downloading and loading the data
   dna.py           what sets a club apart: traits, betting market, surprises, similar seasons
   features.py      team view, league tables, rolling form, Elo rating (for all teams)
-  labels.py        German display labels for tables and team names
+  i18n.py          languages of the dashboard: translation, number and date formats
+  labels.py        team names, and German table headers for the notebooks
   leagues.py       supported leagues: logos, relegation places, tie-breakers, points deductions
   model.py         outcome model and fixture predictions
   picker.py        searchable dialog for choosing clubs, leagues and seasons
@@ -98,6 +99,7 @@ src/anstoss/
   situations.py    a club's results by half-time score, previous result, opponent strength and in single fixtures
   standings.py     partial tables, course of a season, all-time table, league records, trends, league comparison
   theme.py         light and dark colours of the dashboard
+  locales/         translations, one JSON file per language
   reference/       clubs.csv and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones
                    backtest_simulation.py: checks the season forecast against past seasons
@@ -124,9 +126,13 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   season), in thirds of the table. This looks back on purpose and must not be used as a model feature.
 - **League tabs are lazy:** only the open tab is computed, because the comparison needs the data of all leagues.
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
-  or parameter breaks links that were saved before.
-- **Language:** code, comments and documentation are in English. User-facing text (chart labels, printed output,
-  table headers) is currently German. Table headers are mapped from English column names in `labels.py`.
+  or parameter breaks links that were saved before. The values are the labels shown, so the language is part of the URL
+  too (`lang`); links without it are from before and open in German.
+- **Language:** code, comments and documentation are in English. The dashboard is available in German and English; it
+  starts in the browser's language (English if that is neither) and has a switch in the sidebar. German is the source:
+  new text is written as `tr("German text")` and translated in `locales/en.json`, `tests/test_i18n.py` fails if a
+  translation is missing. For another language, add it to `LANGUAGES` in `i18n.py` and write its JSON file; club names
+  and ordinals currently only distinguish German from everything else. The notebooks are German only.
 
 ## Roadmap
 

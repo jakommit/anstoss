@@ -6,7 +6,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 
-from .i18n import SOURCE, day, language, tr
+from .i18n import SOURCE, day, language, tr, tr_all
 from .plotting import DRAW, LOSS, TEXT, WIN, WIN_LIGHT
 from .theme import Theme
 
@@ -129,13 +129,15 @@ def points_chart(ppg: pd.DataFrame, line_colors: tuple[str, str], theme: Theme):
     `line_colors` follow the same order.
     """
     seasons = list(ppg.index)
-    latest = ppg["Heim"].last_valid_index()
-    home_end, away_end = ppg.loc[latest, "Heim"], ppg.loc[latest, "Auswärts"]
+    home, away = tr_all("Heim", "Auswärts")
+    ppg = ppg.rename(columns={"Heim": home, "Auswärts": away})
+    latest = ppg[home].last_valid_index()
+    home_end, away_end = ppg.loc[latest, home], ppg.loc[latest, away]
     # Push the labels apart when both lines end close together
     shift = 10 if abs(home_end - away_end) < 0.3 else 0
     home_offset = -shift if home_end >= away_end else shift
-    offsets = {"Heim": home_offset, "Auswärts": -home_offset}
-    colors = dict(zip(("Heim", "Auswärts"), line_colors))
+    offsets = {home: home_offset, away: -home_offset}
+    colors = dict(zip((home, away), line_colors))
 
     df = ppg.assign(Last=ppg.index == latest, **{f"{name}Point": needs_point(ppg[name]) for name in colors})
     df = df.rename_axis("Season").reset_index()
@@ -148,10 +150,10 @@ def points_chart(ppg: pd.DataFrame, line_colors: tuple[str, str], theme: Theme):
             _line(base, y, color),
             _points(base.transform_filter(f"datum['{name}Point']"), y, color, theme),
             base.transform_filter("datum.Last").mark_text(
-                align="left", dx=12, dy=offsets[name], fontSize=15, fontWeight=600, color=theme.text, text=tr(name)).encode(y=y),
+                align="left", dx=12, dy=offsets[name], fontSize=15, fontWeight=600, color=theme.text, text=name).encode(y=y),
         ]
     tooltip = [alt.Tooltip("Season:N", title=tr("Saison")),
-               *(alt.Tooltip(f"{name}:Q", title=tr(name), format=".2f") for name in colors)]
+               *(alt.Tooltip(f"{name}:Q", title=name, format=".2f") for name in colors)]
     return alt.layer(*layers, _hover(base, colors, y_options, tooltip, theme))
 
 

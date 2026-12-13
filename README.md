@@ -50,7 +50,8 @@ Wikipedia.
 2. In `src/anstoss/leagues.py`: check the relegation and promotion places and update `deductions` for the running season.
    Deductions are not part of the match data, so new ones have to be added there by hand.
 3. Add promoted clubs that are new to the data to `src/anstoss/reference/clubs.csv`
-   (`crest_dark` is only needed if the crest is hard to see on a dark page, `name_en` if the English name differs)
+   (`crest_dark` is only needed if the crest is hard to see on a dark page).
+   Names in other languages go into `club_names.csv`, where they differ from the German one; English is the fallback.
 
 ## Setup (macOS)
 
@@ -110,7 +111,7 @@ src/anstoss/
   standings.py     partial tables, course of a season, all-time table, league records, trends, league comparison
   theme.py         light and dark colours of the dashboard
   locales/         translations, one JSON file per language
-  reference/       clubs.csv and the official final tables
+  reference/       clubs.csv, club_names.csv (other languages) and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones
                    backtest_simulation.py: checks the season forecast against past seasons
                    build_number_font.py: builds the small number font for tables
@@ -139,11 +140,12 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
   or parameter breaks links that were saved before. The values are the labels shown, so the language is part of the URL
   too (`lang`); links without it are from before and open in German.
-- **Language:** code, comments and documentation are in English. The dashboard is available in German and English; it
-  starts in the browser's language (English if that is neither) and has a switch in the sidebar. German is the source:
-  new text is written as `tr("German text")` and translated in `locales/en.json`, `tests/test_i18n.py` fails if a
-  translation is missing. For another language, add it to `LANGUAGES` in `i18n.py` and write its JSON file; club names
-  and ordinals currently only distinguish German from everything else. The notebooks are German only.
+- **Language:** code, comments and documentation are in English. The dashboard is available in German, English, Spanish, French, Italian and European
+  Portuguese; it
+  starts in the browser's language (English if that is none of them) and has a selection in the sidebar. German is the source:
+  new text is written as `tr("German text")` and translated in every file in `locales/`, `tests/test_i18n.py` fails if a
+  translation is missing. For another language, add it to `LANGUAGES` in `i18n.py`, write its JSON file and add a
+  column to `reference/club_names.csv`. The notebooks are German only.
 
 ## Roadmap
 

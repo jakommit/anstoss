@@ -83,6 +83,16 @@ def test_options_of_one_widget_stay_distinct(code):
         assert len(set(shown)) == len(shown)
 
 
+def test_tabs_can_be_recognised_in_every_language():
+    """A label must not stand for different tabs in different languages, or links would open the wrong one."""
+    for node in ast.parse((ROOT / "app.py").read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("CLUB_TABS", "LEAGUE_TABS"):
+            meaning = {}
+            for tab in ast.literal_eval(node.value):
+                for code in i18n.LANGUAGES:
+                    assert meaning.setdefault(i18n.translate(tab, code), tab) == tab
+
+
 def test_hints_are_never_shown():
     assert i18n.tr("Gegner|tab") == "Gegner"
 
@@ -98,10 +108,32 @@ def test_english_formats(english):
     assert [i18n.place(n) for n in (1, 2, 3, 4, 11, 12, 21)] == ["1st", "2nd", "3rd", "4th", "11th", "12th", "21st"]
 
 
+@pytest.mark.parametrize("code, expected", [
+    ("es", ("1.234,5", "05/03/2026", "1.º", "3.º")), ("fr", ("1\u202f234,5", "05/03/2026", "1re", "3e")),
+    ("it", ("1.234,5", "05/03/2026", "1º", "3º")), ("pt", ("1.234,5", "05/03/2026", "1.º", "3.º"))])
+def test_romance_formats(code, expected):
+    i18n.activate(code)
+    try:
+        assert (i18n.number(1234.5, 1), i18n.day(datetime.date(2026, 3, 5)), i18n.place(1), i18n.place(3)) == expected
+    finally:
+        i18n.activate(i18n.SOURCE)
+
+
+@pytest.mark.parametrize("code", i18n.LANGUAGES)
+def test_club_names_are_unique(code):
+    names = [clubs.name_in(team, code) for team in clubs.CLUBS]
+    assert len(names) == len(set(names))
+
+
+def test_club_names_fit_the_languages_and_clubs():
+    assert set(clubs.NAMES) <= set(clubs.CLUBS)
+    assert {code for names in clubs.NAMES.values() for code in names} == set(i18n.LANGUAGES) - {i18n.SOURCE}
+    assert [clubs.name_in("Bayern Munich", code) for code in ("de", "it")] == ["FC Bayern München", "Bayern Monaco"]
+    assert clubs.name_in("Arsenal", "es") == "Arsenal"  # English name as the fallback
+
+
 def test_english_club_names(english):
     assert labels.team_name("Bayern Munich") == "Bayern Munich" and labels.team_name("Mainz") == "1. FSV Mainz 05"
-    names = [labels.team_name(team) for team in clubs.CLUBS]
-    assert len(names) == len(set(names))
 
 
 def test_builder_heading(english):

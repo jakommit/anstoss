@@ -59,8 +59,7 @@ def localize_series(s: pd.Series) -> pd.Series:
 
 def team_name(team: str) -> str:
     """Display name of a team in the current language; unknown teams keep the spelling from the data."""
-    club = clubs.get(team)
-    return club.name_en or club.name if i18n.language() != i18n.SOURCE else club.name
+    return clubs.name_in(team, i18n.language())
 
 
 def rounded_percentages(shares: Iterable[float], digits: int = 0) -> list[float]:

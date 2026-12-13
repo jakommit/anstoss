@@ -498,7 +498,7 @@
   "von {n} Pausenführungen nicht gewonnen": "of {n} half-time leads not won",
   "zu Hause": "at home",
   "zuletzt {season}": "last in {season}",
-  "{country}, {tier} Liga": "{country}, {tier} tier",
+  "{country}, {tier}. Liga": "{country}, tier {tier}",
   "{n} Punkte mehr": "{n} points more",
   "{n} Punkte weniger": "{n} points fewer",
   "{n} Saison": "{n} season",

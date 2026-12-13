@@ -1636,12 +1636,11 @@ def league_home_advantage_tab(league, matches):
 
 
 def search_names(team):
-    club = clubs.get(team)
-    return f"{team} {club.name} {club.name_en or ''}"
+    return " ".join(sorted(clubs.all_names(team)))
 
 
 def club_item(team, note=""):
-    # The names from the data and in the other language are searchable too, e.g. "Milan" for AC Mailand
+    # The names from the data and in the other languages are searchable too, e.g. "Milan" for AC Mailand
     return {"id": team, "name": team_name(team), "note": note, "image": crest_url(team), "search": search_names(team)}
 
 
@@ -1674,7 +1673,7 @@ def club_options(teams, tables):
 
 def league_item(league):
     tier = [code for code, other in LEAGUES.items() if other.country == league.country].index(league.code) + 1
-    return {"id": league.code, "name": league.name, "note": tr("{country}, {tier} Liga", country=tr(league.country), tier=place(tier)),
+    return {"id": league.code, "name": league.name, "note": tr("{country}, {tier}. Liga", country=tr(league.country), tier=tier),
             "image": theme().logo(league), "search": f"{league.country} {tr(league.country)}"}
 
 
@@ -1794,8 +1793,8 @@ def main():
             picker.field(tr("Verein"), "club", club_item(team), tr("Verein wählen"), lambda: club_options(teams, tables),
                          lambda picked: st.session_state.update(club=picked))
             st.session_state["club"] = st.session_state["clubs"][code] = team
-        st.segmented_control(tr("Sprache"), list(i18n.LANGUAGES), key="language", required=True, width="stretch",
-                             format_func=lambda option: i18n.LANGUAGES[option].name, on_change=keep_choices)
+        st.selectbox(tr("Sprache"), list(i18n.LANGUAGES), key="language", filter_mode=None,
+                     format_func=lambda option: i18n.LANGUAGES[option].name, on_change=keep_choices)
         if st.button(tr("Daten aktualisieren"), width="stretch"):
             load_data.clear(code, VERSION)
             st.rerun()

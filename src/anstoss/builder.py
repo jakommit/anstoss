@@ -67,7 +67,7 @@ def half_time_state(view: pd.DataFrame) -> pd.Series:
     return pd.Series(np.select([lead > 0, lead == 0, lead < 0], HALF_TIMES, default=None), index=view.index, dtype=object)
 
 
-def _role(view: pd.DataFrame) -> pd.Series:
+def role(view: pd.DataFrame) -> pd.Series:
     """Favourite or underdog by the odds; None without odds or with equal ones."""
     lead = 2 * view["WinProb"] + view["DrawProb"] - 1  # win minus loss probability
     return pd.Series(np.select([lead > 1e-9, lead < -1e-9], ROLES, default=None), index=view.index, dtype=object)
@@ -87,7 +87,7 @@ GROUPINGS = {
     "Wochentag": Grouping(lambda v: v["Date"].dt.day_of_week.map(dict(enumerate(WEEKDAYS))), WEEKDAYS, "je Wochentag"),
     "Spielort": Grouping(_venue, list(VENUES), "nach Spielort"),
     "Halbzeitstand": Grouping(half_time_state, HALF_TIMES, "nach Halbzeitstand"),
-    "Rolle": Grouping(_role, ROLES, "nach Rolle laut Wettquoten"),
+    "Rolle": Grouping(role, ROLES, "nach Rolle laut Wettquoten"),
 }
 
 
@@ -129,7 +129,7 @@ def select(team_view: pd.DataFrame, query: Query) -> pd.DataFrame:
     if query.half_time != ALL:
         view = view[half_time_state(view) == query.half_time]
     if query.role != ALL:
-        view = view[_role(view) == query.role]
+        view = view[role(view) == query.role]
     view = view.assign(Value=METRICS[query.metric].value(view).astype(float), Group=GROUPINGS[query.grouping].key(view))
     return view.dropna(subset=["Value", "Group"])
 

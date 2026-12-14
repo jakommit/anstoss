@@ -81,7 +81,8 @@ environment and copy of the match data. `CLAUDE.md` tells the sessions to do so,
 ## Structure
 
 ```
-app.py             Streamlit dashboard: club view (overview, home/away, opponents, course of matches, DNA,
+app.py             Streamlit dashboard: questions (start page: rank anything under any chain of conditions),
+                   club view (overview, home/away, opponents, course of matches, DNA,
                    records, forecast, builder) and
                    league view (table, season forecast, records, home advantage, trends, comparison of all leagues)
 static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures),
@@ -105,6 +106,7 @@ src/anstoss/
   model.py         outcome model and fixture predictions
   picker.py        searchable dialog for choosing clubs, leagues and seasons
   plotting.py      consistent plot style
+  questions.py     free questions across all leagues: subject, measure and conditions, computed on demand
   records.py       record matches, streaks and scorelines of a club
   simulation.py    season forecast: plays the remaining matches many times
   situations.py    a club's results by half-time score, previous result, opponent strength and in single fixtures
@@ -137,6 +139,11 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - **Strong and weak opponents** are split by their final position in the season of the match (current one in the running
   season), in thirds of the table. This looks back on purpose and must not be used as a model feature.
 - **League tabs are lazy:** only the open tab is computed, because the comparison needs the data of all leagues.
+- **Questions are never stored with answers.** A question is a subject, a measure and a chain of conditions, and
+  `questions.evaluate` computes the answer from the matches of all chosen leagues. The examples only fill in the controls.
+  To support more, add entries to `MEASURES`, `CONDITIONS` or `SUBJECTS`. Unlike in the builder, the URL holds
+  language-independent keys; renaming one breaks saved links. Matches without the data needed do not count, and the page
+  says how many. The start page begins with one league, because loading all of them takes longer after a deployment.
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
   or parameter breaks links that were saved before. The values are the labels shown, so the language is part of the URL
   too (`lang`); links without it are from before and open in German.

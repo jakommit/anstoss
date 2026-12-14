@@ -27,6 +27,9 @@ Remove an entry once it is live; the README describes what exists.
 
 ## Needs another data source
 
+- [ ] **Detailed and player statistics for the questions:** passes in the final third, goal involvements by full-backs, goals
+      after corners. Candidate: Sportmonks (paid). Check first: exact positions, seasons available, lower leagues, and
+      whether goals after set pieces are marked. FBref deleted its advanced data in January 2026.
 - [ ] **3. Liga** from OpenLigaDB (free, since 2008/09): needs its own import, matching club names and some cleaning.
       No shots or odds, so parts of the DNA tab and the luck table would be missing.
 - [ ] **Faster results:** football-data.co.uk is usually a few days behind. OpenLigaDB could fill the gap for the
@@ -38,6 +41,6 @@ Remove an entry once it is live; the README describes what exists.
 ## Needs a decision
 
 - [ ] **Questions in plain language**, e.g. "How often did Mainz win in Dortmund?". A language model would translate them
-      into a builder query. Costs money per question.
+      into a question (`questions.Question`). Costs money per question.
 - [ ] **Making the app public:** it stays private for now. Club crests are usually protected trademarks, so clear this
       or remove the crests first.

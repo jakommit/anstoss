@@ -49,12 +49,17 @@ def after_result(view: pd.DataFrame, team: str) -> pd.DataFrame:
                      ignore_index=True)
 
 
-def by_opponent_strength(view: pd.DataFrame, tables: pd.DataFrame, team: str) -> pd.DataFrame:
-    """Balance by the opponent's final position in the season of the match, or the current one in a running season."""
+def opponent_third(view: pd.DataFrame, tables: pd.DataFrame) -> pd.Series:
+    """Third of the table in which the opponent finished the season of the match, or stands now in a running season."""
     places = tables.set_index(["Team", "Season"])
     third = np.ceil(places["Pos"] * 3 / places["Teams"]).astype(int).map(dict(enumerate(THIRDS, start=1)))
     keys = pd.MultiIndex.from_frame(view[["Opponent", "Season"]])
-    return balance(view, pd.Series(third.reindex(keys).to_numpy(), index=view.index), team, THIRDS)
+    return pd.Series(third.reindex(keys).to_numpy(), index=view.index)
+
+
+def by_opponent_strength(view: pd.DataFrame, tables: pd.DataFrame, team: str) -> pd.DataFrame:
+    """Balance by the opponent's position, see opponent_third."""
+    return balance(view, opponent_third(view, tables), team, THIRDS)
 
 
 def turnarounds(games: pd.DataFrame, count: int = 5) -> tuple[pd.DataFrame, pd.DataFrame]:

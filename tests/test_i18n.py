@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from anstoss import builder, clubs, dna, i18n, labels, leagues, records, situations, standings
+from anstoss import builder, clubs, dna, i18n, labels, leagues, questions, records, situations, standings
 
 ROOT = Path(__file__).parent.parent
-CONSTANTS = ("CLUB_TABS", "LEAGUE_TABS", "FULL_TABLE", "EXAMPLES")  # names in app.py that are translated when shown
+CONSTANTS = ("CLUB_TABS", "LEAGUE_TABS", "FULL_TABLE", "EXAMPLES", "VIEWS")  # names in app.py that are translated when shown
 
 
 def strings(node):
@@ -39,6 +39,7 @@ def texts_in_data():
     yield from builder.MONTHS.values()
     for name, grouping in builder.GROUPINGS.items():
         yield from (name, grouping.phrase)
+    yield from questions.texts()
     for trait in dna.TRAITS:
         yield from (trait.label, trait.note, *trait.first, *trait.last)
     yield from (*records.STREAKS, *standings.VARIANTS)
@@ -78,7 +79,9 @@ def test_translations_keep_the_placeholders(code):
 def test_options_of_one_widget_stay_distinct(code):
     """Streamlit tells options apart by the text shown."""
     for options in (builder.METRICS, builder.GROUPINGS, standings.VARIANTS, standings.TRENDS,
-                    [name for name, *_ in standings.COMPARISON], builder.HALF_TIMES, builder.ROLES):
+                    [name for name, *_ in standings.COMPARISON], builder.HALF_TIMES, builder.ROLES,
+                    [subject.label for subject in questions.SUBJECTS.values()], [measure.label for measure in questions.MEASURES.values()],
+                    [condition.label for condition in questions.CONDITIONS.values()], questions.OPERATORS.values(), questions.EXAMPLES):
         shown = [i18n.translate(option, code) for option in options]
         assert len(set(shown)) == len(shown)
 

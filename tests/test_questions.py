@@ -69,6 +69,8 @@ def test_ascending_and_ties(view):
 def test_no_match_left(view):
     assert evaluate(view, Question(conditions=(Condition("goals", "ge", 50),))).ranking.empty
     assert evaluate(view, Question(leagues=("E0",))).ranking.empty
+    too_few = evaluate(view, Question(min_matches=200))
+    assert too_few.ranking.empty and too_few.left_out == 3
 
 
 @pytest.mark.parametrize("subject", questions.SUBJECTS)
@@ -82,7 +84,8 @@ def test_every_measure_and_condition_works(view, subject):
             evaluate(view, Question(subject, "goals", conditions=(Condition(field, value=value),)))
 
 
-@pytest.mark.parametrize("question", [*questions.EXAMPLES.values(), Question(
+@pytest.mark.parametrize("question", [Question(), Question("match", "corners", ascending=True), Question(
+    measure="wins", conditions=(Condition("venue", value="away"), Condition("halftime", value="behind"))), Question(
     "club_season", "goals", True, (Condition("opponent", value="Nott'm Forest"), Condition("goal_difference", "le", -3)),
     ("D1", "E0"), 2010, 2020, True, 50)])
 def test_links_keep_the_question(question):

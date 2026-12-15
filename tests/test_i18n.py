@@ -10,7 +10,8 @@ import pytest
 from anstoss import builder, clubs, dna, i18n, labels, leagues, questions, records, situations, standings
 
 ROOT = Path(__file__).parent.parent
-CONSTANTS = ("CLUB_TABS", "LEAGUE_TABS", "FULL_TABLE", "EXAMPLES", "VIEWS")  # names in app.py that are translated when shown
+CONSTANTS = ("CLUB_TABS", "LEAGUE_TABS", "FULL_TABLE", "EXAMPLES", "VIEWS")
+VALUE_CONSTANTS = ("SUBJECT_SENTENCES",)  # dictionaries in app.py whose values are translated  # names in app.py that are translated when shown
 
 
 def strings(node):
@@ -30,6 +31,8 @@ def texts_in_code():
                         found.add(arg.value)
             elif path.name == "app.py" and isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in CONSTANTS:
                 found |= {key.value for key in node.value.keys} if isinstance(node.value, ast.Dict) else strings(node.value)
+            elif path.name == "app.py" and isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in VALUE_CONSTANTS:
+                found |= {value.value for value in node.value.values}
     return found
 
 
@@ -81,7 +84,7 @@ def test_options_of_one_widget_stay_distinct(code):
     for options in (builder.METRICS, builder.GROUPINGS, standings.VARIANTS, standings.TRENDS,
                     [name for name, *_ in standings.COMPARISON], builder.HALF_TIMES, builder.ROLES,
                     [subject.label for subject in questions.SUBJECTS.values()], [measure.label for measure in questions.MEASURES.values()],
-                    [condition.label for condition in questions.CONDITIONS.values()], questions.OPERATORS.values(), questions.EXAMPLES):
+                    [condition.label for condition in questions.CONDITIONS.values()], questions.OPERATORS.values()):
         shown = [i18n.translate(option, code) for option in options]
         assert len(set(shown)) == len(shown)
 

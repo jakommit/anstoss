@@ -32,7 +32,7 @@ import streamlit as st
 
 import anstoss
 
-from anstoss import builder, charts, clubs, config, data, dna, features, i18n, model, picker, questions, records, simulation, situations, standings
+from anstoss import builder, charts, cloze, clubs, config, data, dna, features, i18n, model, picker, questions, records, simulation, situations, standings
 from anstoss.i18n import day, number, place, tr, tr_all
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
@@ -119,12 +119,6 @@ PAGE_STYLE = """<style>
 [data-testid="stSelectbox"] :is([role="group"], [data-baseweb="select"]) * { font-size: 1rem; cursor: pointer; }
 [data-testid="stSelectbox"] input { padding-left: 14px; }
 
-[data-testid="stMultiSelect"] [data-baseweb="select"] > div, [data-testid="stMultiSelect"] [role="group"],
-[data-testid="stNumberInput"] [data-testid="stNumberInputContainer"] {
-  min-height: 44px; border: none; border-radius: 12px; background: var(--control);
-}
-[data-testid="stNumberInput"] :is(input, [data-baseweb]) { background: transparent; }
-
 /* Switch: the selected option is a raised pill inside the filled track */
 [data-testid="stButtonGroup"] [role="radiogroup"] { padding: 4px; gap: 4px; flex-wrap: nowrap; }
 [data-testid="stButtonGroup"] [role="radio"] {
@@ -132,6 +126,9 @@ PAGE_STYLE = """<style>
   background: transparent; color: var(--text-secondary);
 }
 [data-testid="stButtonGroup"] [role="radio"]:hover { color: var(--text); }
+/* The sidebar is narrow: less padding, so that "Championnat" or "Questions" fit */
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] [role="radio"] { padding: 0 4px; }
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] [role="radio"] p { font-size: .9rem; }
 [data-testid="stButtonGroup"] [role="radio"][aria-checked="true"] {
   background: var(--control-active) !important; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
 }
@@ -139,13 +136,13 @@ PAGE_STYLE = """<style>
 [data-testid="stButton"] button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* Examples are separate buttons that wrap, not a switch */
-:is(.st-key-example, .st-key-question_example) [data-testid="stButtonGroup"] [role="radiogroup"] {
+.st-key-example [data-testid="stButtonGroup"] [role="radiogroup"] {
   height: auto; padding: 0; gap: 8px; flex-wrap: wrap; background: transparent;
 }
-:is(.st-key-example, .st-key-question_example) [data-testid="stButtonGroup"] [role="radio"] {
+.st-key-example [data-testid="stButtonGroup"] [role="radio"] {
   flex: none; max-width: none; padding: 0 14px; background: var(--control); color: var(--text);
 }
-:is(.st-key-example, .st-key-question_example) [data-testid="stButtonGroup"] [role="radio"]:hover { background: var(--control-hover); }
+.st-key-example [data-testid="stButtonGroup"] [role="radio"]:hover { background: var(--control-hover); }
 
 [role="dialog"] h2 { font-family: Poppins, sans-serif; font-weight: 600; }
 
@@ -264,8 +261,8 @@ img[src$="#invert"] { filter: invert(1); }
 @media (max-width: 640px) {
   .stMain [data-testid="stButtonGroup"] [role="radiogroup"] { gap: 0; }
   .stMain [data-testid="stButtonGroup"] [role="radio"] { padding: 0 6px; }
-  .stMain :is(.st-key-example, .st-key-question_example) [data-testid="stButtonGroup"] [role="radiogroup"] { gap: 8px; }
-  .stMain :is(.st-key-example, .st-key-question_example) [data-testid="stButtonGroup"] [role="radio"] { padding: 0 12px; }
+  .stMain .st-key-example [data-testid="stButtonGroup"] [role="radiogroup"] { gap: 8px; }
+  .stMain .st-key-example [data-testid="stButtonGroup"] [role="radio"] { padding: 0 12px; }
   .trait { grid-template-columns: 1fr auto; gap: 2px 12px; }
   .trait .strip { grid-column: 1 / -1; grid-row: 2; margin: 4px 10px; }
   .trait .rank { grid-column: 1 / -1; }
@@ -282,13 +279,6 @@ img[src$="#invert"] { filter: invert(1); }
   .ranking .bar-row { grid-template-columns: 1.4rem minmax(0, 1fr) 4.2rem; }
   .ranking .track { grid-column: 2 / -1; grid-row: 2; height: 8px; margin-top: 5px; }
   .bar-row .name { gap: 8px; }
-  /* A condition takes two lines: field and remove button, then comparison and value */
-  [class*="st-key-condition_"] [data-testid="stHorizontalBlock"] { display: grid; grid-template-columns: 2fr 3fr 44px; gap: 8px; }
-  [class*="st-key-condition_"] [data-testid="stColumn"] { width: auto; min-width: 0; }
-  [class*="st-key-condition_"] [data-testid="stColumn"]:nth-child(1) { grid-column: 1 / 3; }
-  [class*="st-key-condition_"] [data-testid="stColumn"]:nth-child(2) { grid-area: 2 / 1; }
-  [class*="st-key-condition_"] [data-testid="stColumn"]:nth-child(3) { grid-area: 2 / 2 / auto / 4; }
-  [class*="st-key-condition_"] [data-testid="stColumn"]:nth-child(4) { grid-area: 1 / 3; }
   .places { gap: 2px 1px; }
   .places .name { padding-right: 4px; }
   .places .name span, .places .cell b { display: none; }
@@ -1670,141 +1660,74 @@ def league_home_advantage_tab(league, matches):
     st.caption(tr("2020/21 wurde fast komplett ohne Zuschauer gespielt.") + " " + tr("Die letzte Saison läuft eventuell noch."))
 
 
-def set_question(question):
-    """Ask another question: new widget keys make all controls start from it."""
-    st.session_state["question"] = question
-    st.session_state["question_version"] = st.session_state.get("question_version", 0) + 1
+SUBJECT_SENTENCES = {  # the hint keeps them apart for languages in which they differ
+    "club": "Welche {subject} haben {calc} {order} {measure}?|club",
+    "club_season": "Welche {subject} haben {calc} {order} {measure}?|club_season",
+    "league": "Welche {subject} haben {calc} {order} {measure}?|league",
+    "season": "Welche {subject} haben {calc} {order} {measure}?|season",
+    "match": "Welche {subject} haben {calc} {order} {measure}?|match",
+}
+SITUATION, FIGURES = "Spielsituation", "Zahlen aus dem Spiel"  # groups of conditions
 
 
-def apply_question_example():
-    chosen = st.session_state["question_example"]
-    if chosen:
-        set_question(questions.EXAMPLES[chosen])
-        st.session_state["question_example"] = None
+def inline(text):
+    """A label inside a sentence: only German writes nouns in upper case."""
+    return text if i18n.language() == i18n.SOURCE else text[:1].lower() + text[1:]
 
 
-def question_key(name):
-    """Widget keys change with the question and the language, because Streamlit tells options apart by the text shown."""
-    return f"question_{st.session_state.get('question_version', 0)}_{i18n.language()}_{name}"
+def season_starts():
+    return list(range(config.FIRST_SEASON, data.current_season_start() + 1))
 
 
-def seeded(name, value, options=None):
-    """Key of a widget that starts with `value`. An option that is no longer offered goes back to it as well."""
-    key = question_key(name)
-    if key not in st.session_state or (options is not None and st.session_state[key] not in options):
-        st.session_state[key] = value
-    return key
-
-
-def condition_row(i, condition, opponents):
-    """Controls for one condition; returns the condition now chosen."""
-    with st.container(key=f"condition_{i}"):
-        field_column, operator_column, value_column, remove_column = st.columns([4, 3, 4, 1], vertical_alignment="bottom")
-    fields = list(questions.CONDITIONS)
-    hidden = {"label_visibility": "collapsed"}
-    field = field_column.selectbox(tr("Bedingung"), fields, key=seeded(f"{i}_field", condition.field, fields),
-                                   format_func=lambda key: tr(questions.CONDITIONS[key].label), **hidden)
-    definition = questions.CONDITIONS[field]
-    same = field == condition.field
-    if isinstance(definition, questions.Choice):
-        options = opponents if field == questions.OPPONENT else list(definition.options)
-        start = condition.value if same and condition.value in options else options[0]
-        with operator_column:
-            st.html(f'<div style="line-height:44px;text-align:center;color:var(--text-secondary)">{tr("ist")}</div>')
-        value = value_column.selectbox(
-            tr("Wert"), options, key=seeded(f"{i}_{field}_value", start, options),
-            format_func=team_name if field == questions.OPPONENT else lambda key: tr(definition.options[key]), **hidden)
-        operator = "eq"
+def condition_entry(key, definition):
+    entry = {"key": key, "label": inline(tr(definition.label))}
+    if isinstance(definition, questions.Measure):
+        return {**entry, "group": tr(FIGURES), "kind": "number", "min": questions.NUMBER_RANGE[0] if definition.signed else 0}
+    if key == questions.OPPONENT:
+        options = [{"key": team, "label": team_name(team), "search": search_names(team)} for team in sorted(clubs.CLUBS, key=team_name)]
     else:
-        operators = list(questions.OPERATORS)
-        operator = operator_column.selectbox(
-            tr("Vergleich"), operators, key=seeded(f"{i}_operator", condition.operator if same else "ge", operators),
-            format_func=lambda key: tr(questions.OPERATORS[key]), filter_mode=None, **hidden)
-        low, high = questions.NUMBER_RANGE
-        value = int(value_column.number_input(tr("Wert"), low if definition.signed else 0, high, step=1,
-                                              key=seeded(f"{i}_{field}_value", condition.value if same else 1), **hidden))
-    remove_column.button("", icon=":material/close:", key=question_key(f"{i}_remove"), help=tr("Bedingung entfernen"),
-                         on_click=remove_condition, args=(i,))
-    return questions.Condition(field, operator, value)
+        options = [{"key": option, "label": inline(tr(label))} for option, label in definition.options.items()]
+    return {**entry, "group": tr(SITUATION), "kind": "choice", "options": options}
 
 
-def remove_condition(i):
-    question = st.session_state["question"]
-    set_question(replace(question, conditions=question.conditions[:i] + question.conditions[i + 1:]))
+def cloze_data(question):
+    """Everything the sentence shows, in the current language."""
+    starts = season_starts()
+    conditions = [condition_entry(key, definition) for key, definition in questions.CONDITIONS.items()]
+    return {
+        "question": {
+            "rank": question.subject, "measure": question.measure, "calc": "total" if question.total else "mean",
+            "order": "asc" if question.ascending else "desc", "min": question.min_matches, "leagues": list(question.leagues),
+            "from": question.first or starts[0], "to": question.last or starts[-1],
+            "where": [{"field": c.field, "op": c.operator, "value": c.value} for c in question.conditions],
+        },
+        "subjects": [{"key": key, "label": inline(tr(subject.label)), "template": tr(SUBJECT_SENTENCES[key])}
+                     for key, subject in questions.SUBJECTS.items()],
+        "measures": [{"key": key, "label": inline(tr(measure.label)), "percent": measure.percent, "ratio": measure.per is not None,
+                      "count": measure.is_count} for key, measure in questions.MEASURES.items()],
+        "conditions": sorted(conditions, key=lambda entry: entry["kind"]),  # situations first
+        "operators": [{"key": key, "label": tr(label)} for key, label in questions.OPERATORS.items()],
+        "leagues": [{"key": code, "label": league.name, "search": f"{league.country} {tr(league.country)}"} for code, league in LEAGUES.items()],
+        "seasons": [{"key": start, "label": data.season_label(start)} for start in starts],
+        "minimums": questions.MIN_MATCHES, "max": questions.NUMBER_RANGE[1], "max_conditions": questions.MAX_CONDITIONS,
+        "texts": {
+            "order": {"desc": tr("am meisten|order"), "asc": tr("am wenigsten|order")},
+            "calc": {"mean": tr("pro Spiel"), "share": tr("anteilig"), "total": tr("insgesamt")},
+            "period": tr("Gezählt werden {leagues}, {first} bis {last}."), "all_leagues": tr("alle Wettbewerbe"),
+            "n_leagues": tr("{n} Wettbewerbe"), "and": tr(" und "), "where": tr("Nur Spiele, in denen gilt: {conditions}."),
+            "is": tr("ist"), "add": tr("Bedingung hinzufügen"), "more": tr("weitere Bedingung"), "remove": tr("Bedingung entfernen"),
+            "minimum": tr("Mindestens {min} passende Spiele."), "search": tr("Suchen"), "done": tr("Fertig"), "number": tr("Zahl"),
+            "empty": tr("Nichts gefunden. Versuch es mit einem anderen Begriff."),
+        },
+    }
 
 
-def add_condition():
-    question = st.session_state["question"]
-    used = {condition.field for condition in question.conditions}
-    field = next((key for key in ("venue", "halftime", "goals", "role") if key not in used), "corners")
-    definition = questions.CONDITIONS[field]
-    new = (questions.Condition(field, "eq", next(iter(definition.options))) if isinstance(definition, questions.Choice)
-           else questions.Condition(field, "ge", 1))
-    set_question(replace(question, conditions=(*question.conditions, new)))
-
-
-def question_controls(question):
-    """All controls of the question; returns the question now asked."""
-    def select(column, label, name, options, value, text):
-        return column.selectbox(label, options, key=seeded(name, value, options), format_func=text, filter_mode=None)
-
-    left, right = st.columns(2)
-    subject = select(left, tr("Rangliste|of"), "subject", list(questions.SUBJECTS), question.subject,
-                     lambda key: tr(questions.SUBJECTS[key].label))
-    measures = questions.measures_for(subject)
-    measure = select(right, tr("Kennzahl"), "measure", measures, question.measure if question.measure in measures else questions.Question().measure,
-                     lambda key: tr(questions.MEASURES[key].label))
-    kind = questions.MEASURES[measure]
-
-    left, right = st.columns(2)
-    total = question.total
-    if subject != "match" and kind.per is None:
-        total = left.segmented_control(
-            tr("Berechnung"), [False, True], key=seeded(f"total_{kind.percent}", question.total), required=True, width="stretch",
-            format_func=lambda summed: tr("Insgesamt") if summed else tr("Anteil|share") if kind.percent else tr("Pro Spiel"))
-    else:
-        right = left
-    ascending = right.segmented_control(
-        tr("Sortierung"), [False, True], key=seeded("ascending", question.ascending), required=True, width="stretch",
-        format_func=lambda rising: tr("Niedrigste zuerst") if rising else tr("Höchste zuerst"))
-
-    codes = st.multiselect(tr("Wettbewerbe"), list(LEAGUES), key=seeded("leagues", list(question.leagues)),
-                           format_func=lambda code: LEAGUES[code].name, placeholder=tr("Alle Wettbewerbe"))
-    starts = list(range(config.FIRST_SEASON, data.current_season_start() + 1))
-    first = question.first if question.first in starts else starts[0]
-    last = question.last if question.last in starts and question.last >= first else starts[-1]
-    # Without a range as `value` it would turn into a slider with one handle
-    first, last = st.select_slider(tr("Zeitraum"), starts, value=(starts[0], starts[-1]), key=seeded("period", (first, last)),
-                                   format_func=data.season_label)
-
-    st.html(f'<div class="pick-label" style="margin:12px 0 0">{tr("Bedingungen, die alle zutreffen müssen")}</div>')
-    opponents = sorted(clubs.CLUBS, key=team_name)
-    conditions = tuple(condition_row(i, condition, opponents) for i, condition in enumerate(question.conditions))
-    if len(conditions) < questions.MAX_CONDITIONS:
-        st.button(tr("Bedingung hinzufügen"), icon=":material/add:", key=question_key("add"), on_click=add_condition)
-    asked = questions.Question(subject, measure, bool(total), conditions, tuple(code for code in LEAGUES if code in codes),
-                               None if first == starts[0] else first, None if last == starts[-1] else last, bool(ascending), question.min_matches)
-    if not asked.counts:
-        minimum = st.select_slider(tr("Mindestzahl an Spielen"), questions.MIN_MATCHES, key=seeded("min", question.min_matches))
-        asked = replace(asked, min_matches=minimum)
-    return asked
-
-
-def question_title(question):
-    """Measure as a heading and the conditions as a line below it."""
-    measure = questions.MEASURES[question.measure]
-    title = tr(measure.label)
-    if question.subject != "match" and measure.per is None:
-        title += ", " + (tr("insgesamt") if question.total else tr("Anteil|inline") if measure.percent else tr("pro Spiel"))
-    parts = []
-    for condition in question.conditions:
-        definition = questions.CONDITIONS[condition.field]
-        if condition.is_number:
-            value = f"{tr(questions.OPERATORS[condition.operator])} {condition.value}"
-        else:
-            value = team_name(condition.value) if condition.field == questions.OPPONENT else tr(definition.options[condition.value])
-        parts.append(f"{tr(definition.label)}: {value}")
-    return title, " · ".join(parts)
+def asked_question(params):
+    """The question of the sentence or a link, with the whole period written as no limit."""
+    starts = season_starts()
+    question = questions.from_params(params, LEAGUES)
+    return replace(question, first=None if question.first in (None, starts[0]) else question.first,
+                   last=None if question.last in (None, starts[-1]) else question.last)
 
 
 def ranking_entry(question, row):
@@ -1826,19 +1749,15 @@ def ranking_entry(question, row):
 
 def questions_view():
     """Any question to the data of all leagues, put together by the user and computed on the spot."""
-    st.html(f'<h1 style="margin:0;padding:0;font-size:clamp(1.6rem,6.2vw,2.5rem);line-height:1.15;{HEADING_FONT}">'
-            f'{tr("Was willst du wissen?")}</h1>'
-            f'<div style="margin-top:8px;color:var(--text-secondary)">'
-            f'{tr("Stell dir deine Frage zusammen. Die Antwort wird aus allen Spielen seit 2005/06 berechnet.")}</div>')
-    st.pills(tr("Beispiele zum Anpassen"), list(questions.EXAMPLES), key="question_example", format_func=tr, on_change=apply_question_example)
-    question = question_controls(st.session_state["question"])
-    st.session_state["question"] = question
+    changed = cloze.sentence(cloze_data(st.session_state["question"]), key=f"cloze_{i18n.language()}")
+    if changed and (asked := asked_question(changed)) != st.session_state["question"]:
+        st.session_state["question"] = asked
+        st.rerun()
+    question = st.session_state["question"]
+    st.caption(tr("Tippe auf die markierten Stellen, um die Frage zu ändern. Die Antwort wird aus den Spielen seit 2005/06 berechnet."))
 
     view, unavailable = load_questions(question.leagues or tuple(LEAGUES), VERSION)
-    title, conditions = question_title(question)
-    show_chart, show_table = section(title, "question")
-    if conditions:
-        st.caption(conditions)
+    show_chart, show_table = section(tr("Antwort"), "question")
     if view is None:
         st.error(tr("Keine Daten vorhanden und der Download ist fehlgeschlagen. Prüfe die Internetverbindung und lade neu."))
         return
@@ -1866,7 +1785,7 @@ def questions_view():
     notes.append(tr("Zum Speichern oder Teilen einfach die Adresse der Seite kopieren."))
     st.caption(" ".join(notes))
     if question != questions.Question():
-        st.button(tr("Auswahl zurücksetzen"), key="question_reset", on_click=set_question, args=(questions.Question(),))
+        st.button(tr("Auswahl zurücksetzen"), key="question_reset", on_click=st.session_state.update, kwargs={"question": questions.Question()})
 
 
 def show_ranking(question, ranking, show_chart, show_table):
@@ -1988,7 +1907,7 @@ def restore_from_url():
     for key, names in TABS.items():
         if label := translated_tab(st.query_params.get(key), names, i18n.language()):
             st.session_state[key] = label
-    st.session_state["question"] = questions.from_params(st.query_params, LEAGUES)
+    st.session_state["question"] = asked_question(st.query_params)
     # Links without a view are from before there were questions and mean the club
     st.session_state["view"] = translated_tab(st.query_params.get("view"), VIEWS, i18n.SOURCE) or "Verein"
     if not st.query_params:

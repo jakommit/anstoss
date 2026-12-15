@@ -81,7 +81,8 @@ environment and copy of the match data. `CLAUDE.md` tells the sessions to do so,
 ## Structure
 
 ```
-app.py             Streamlit dashboard: questions (start page: rank anything under any chain of conditions),
+app.py             Streamlit dashboard: questions (start page: a sentence with gaps that ranks anything under any
+                   chain of conditions),
                    club view (overview, home/away, opponents, course of matches, DNA,
                    records, forecast, builder) and
                    league view (table, season forecast, records, home advantage, trends, comparison of all leagues)
@@ -95,6 +96,7 @@ notebooks/
 src/anstoss/
   builder.py       user-defined statistics: one metric, any filters, one grouping
   charts.py        dashboard charts
+  cloze.py         the question as a sentence with gaps that open a list of choices
   clubs.py         name, crest and chart colours per club (reads reference/clubs.csv)
   config.py        club, league, time range
   data.py          downloading and loading the data
@@ -140,7 +142,10 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   season), in thirds of the table. This looks back on purpose and must not be used as a model feature.
 - **League tabs are lazy:** only the open tab is computed, because the comparison needs the data of all leagues.
 - **Questions are never stored with answers.** A question is a subject, a measure and a chain of conditions, and
-  `questions.evaluate` computes the answer from the matches of all chosen leagues. The examples only fill in the controls.
+  `questions.evaluate` computes the answer from the matches of all chosen leagues. There are no ready-made questions.
+- **The question is a sentence with gaps** (`cloze.py`). Each language has its own sentence per subject (`SUBJECT_SENTENCES`
+  in app.py), so word order and grammar can differ. The sentence reports the question as URL parameters, which Python
+  checks like a shared link.
   To support more, add entries to `MEASURES`, `CONDITIONS` or `SUBJECTS`. Unlike in the builder, the URL holds
   language-independent keys; renaming one breaks saved links. Matches without the data needed do not count, and the page
   says how many. The start page begins with one league, because loading all of them takes longer after a deployment.

@@ -37,10 +37,10 @@ class Subject:
 
 SUBJECTS = {
     "club": Subject("Vereine", ("Team",)),
-    "club_season": Subject("Vereine je Saison", ("Team", "Season")),
+    "club_season": Subject("Vereine in einer Saison", ("Team", "Season")),
     "league": Subject("Ligen", ("League",)),
     "season": Subject("Saisons", ("Season",)),
-    "match": Subject("Einzelne Spiele"),
+    "match": Subject("Spiele"),
 }
 
 
@@ -165,22 +165,6 @@ class Question:
         return self.subject == "match" or (self.total and MEASURES[self.measure].per is None)
 
 
-# Starting points that only fill in the controls
-EXAMPLES = {
-    "Meiste Ecken": Question(),
-    "Auswärts zurück und doch gewonnen": Question(
-        measure="wins", conditions=(Condition("venue", value="away"), Condition("halftime", value="behind"))),
-    "20 Schüsse, kein Tor": Question(
-        measure=MATCHES, total=True, conditions=(Condition("shots", "ge", 20), Condition("goals", "eq", 0))),
-    "Sieg trotz Roter Karte": Question(
-        measure="wins", conditions=(Condition("red", "ge", 1), Condition("red_against", "eq", 0))),
-    "Favoritenschreck nach Niederlagen": Question(
-        measure="points", conditions=(Condition("role", value="underdog"), Condition("previous", value="l"))),
-    "Ligen mit den meisten Karten": Question(subject="league", measure="yellow"),
-    "Ecken-Rekord in einem Spiel": Question(subject="match"),
-}
-
-
 def texts() -> Iterator[str]:
     """All labels that need a translation."""
     yield from (subject.label for subject in SUBJECTS.values())
@@ -189,7 +173,7 @@ def texts() -> Iterator[str]:
         yield condition.label
         if isinstance(condition, Choice):
             yield from condition.options.values()
-    yield from (*OPERATORS.values(), *EXAMPLES)
+    yield from OPERATORS.values()
 
 
 def measures_for(subject: str) -> list[str]:
@@ -260,11 +244,14 @@ def evaluate(view: pd.DataFrame, question: Question) -> Answer:
         if question.counts:
             enough = groups["Sum"] != 0 if question.measure == MATCHES else groups["Matches"] > 0
             left_out = 0
-            groups = groups[enough].assign(Value=groups["Sum"])
+            groups = groups[enough]
+            groups = groups.assign(Value=groups["Sum"])
         else:
             enough = (groups["Matches"] >= question.min_matches) & (groups["Per"] > 0)
             left_out = int((~enough).sum())
-            groups = groups[enough].assign(Value=groups["Sum"] / groups["Per"] * (100 if measure.percent else 1))
+            groups = groups[enough]
+            # Assigned from the selected groups: a Series of all groups would fill an empty frame with them
+            groups = groups.assign(Value=groups["Sum"] / groups["Per"] * (100 if measure.percent else 1))
         ranking = groups.drop(columns=["Sum", "Per"])
     # Among equals, the one with more matches comes first
     ranking = ranking.sort_values(["Value", "Matches"], ascending=[question.ascending, False], kind="stable").reset_index(drop=True)

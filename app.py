@@ -1717,7 +1717,8 @@ def cloze_data(question):
             "n_leagues": tr("{n} Wettbewerbe"), "and": tr(" und "), "where": tr("Nur Spiele, in denen gilt: {conditions}."),
             "is": tr("ist"), "add": tr("Bedingung hinzufügen"), "more": tr("weitere Bedingung"), "remove": tr("Bedingung entfernen"),
             "minimum": tr("Mindestens {min} passende Spiele."), "search": tr("Suchen"), "done": tr("Fertig"), "number": tr("Zahl"),
-            "empty": tr("Nichts gefunden. Versuch es mit einem anderen Begriff."),
+            "empty": tr("Nichts gefunden. Versuch es mit einem anderen Begriff."), "submit": tr("Antwort zeigen"),
+            "hint": tr("Tippe auf die markierten Stellen, um die Frage zu ändern. Die Antwort wird aus den Spielen seit 2005/06 berechnet."),
         },
     }
 
@@ -1749,12 +1750,17 @@ def ranking_entry(question, row):
 
 def questions_view():
     """Any question to the data of all leagues, put together by the user and computed on the spot."""
-    changed = cloze.sentence(cloze_data(st.session_state["question"]), key=f"cloze_{i18n.language()}")
-    if changed and (asked := asked_question(changed)) != st.session_state["question"]:
-        st.session_state["question"] = asked
-        st.rerun()
+    answered = st.session_state.get("answered", False)
+    params, submitted = cloze.sentence(cloze_data(st.session_state["question"]), "header" if answered else "ask",
+                                       key=f"cloze_{i18n.language()}")
+    if params is not None:
+        asked = asked_question(params)
+        if asked != st.session_state["question"] or submitted and not answered:
+            st.session_state.update(question=asked, answered=answered or submitted)
+            st.rerun()
+    if not answered:
+        return  # nothing is computed before the question is asked
     question = st.session_state["question"]
-    st.caption(tr("Tippe auf die markierten Stellen, um die Frage zu ändern. Die Antwort wird aus den Spielen seit 2005/06 berechnet."))
 
     view, unavailable = load_questions(question.leagues or tuple(LEAGUES), VERSION)
     show_chart, show_table = section(tr("Antwort"), "question")
@@ -1784,8 +1790,8 @@ def questions_view():
         notes.append(f"{tr('Ohne Daten:')} {', '.join(LEAGUES[code].name for code in unavailable)}.")
     notes.append(tr("Zum Speichern oder Teilen einfach die Adresse der Seite kopieren."))
     st.caption(" ".join(notes))
-    if question != questions.Question():
-        st.button(tr("Auswahl zurücksetzen"), key="question_reset", on_click=st.session_state.update, kwargs={"question": questions.Question()})
+    st.button(tr("Neue Frage"), key="question_reset", icon=":material/restart_alt:", on_click=st.session_state.update,
+              kwargs={"question": questions.Question(), "answered": False})
 
 
 def show_ranking(question, ranking, show_chart, show_table):
@@ -1910,10 +1916,11 @@ def restore_from_url():
     st.session_state["question"] = asked_question(st.query_params)
     # Links without a view are from before there were questions and mean the club
     st.session_state["view"] = translated_tab(st.query_params.get("view"), VIEWS, i18n.SOURCE) or "Verein"
+    # Links from before the question had to be asked carry no "answer", but always a part of the question
+    st.session_state["answered"] = st.query_params.get("answer") == "1" or any(
+        key in st.query_params for key in questions.to_params(questions.Question()))
     if not st.query_params:
-        # The start page. One league is enough to begin with, because the first visit after a deployment has to download the data.
-        st.session_state["view"] = "Fragen"
-        st.session_state["question"] = replace(st.session_state["question"], leagues=(config.LEAGUE,))
+        st.session_state["view"] = "Fragen"  # the start page
     code = st.query_params.get("league")
     if code in LEAGUES:
         st.session_state.update(league=code, club=st.query_params.get("club"),
@@ -1922,7 +1929,7 @@ def restore_from_url():
 
 def share(**params):
     """Keep the URL in line with the language, the open tab and the choices made in picker dialogs."""
-    unused = dict.fromkeys(questions.to_params(questions.Question()))
+    unused = dict.fromkeys([*questions.to_params(questions.Question()), "answer"])
     view = st.session_state["view"]
     for key, value in {"lang": i18n.language(), "view": None if view == "Verein" else tr(view), "league": st.session_state["league"], **unused, **params}.items():
         if value:
@@ -1977,7 +1984,10 @@ def main():
             language_field()
             st.caption(tr("Quelle: football-data.co.uk"))
         questions_view()
-        share(league=None, club=None, against=None, duel=None, tab=None, page=None, **questions.to_params(st.session_state["question"]))
+        # The URL holds the question only once it has been asked
+        answered = st.session_state.get("answered")
+        share(league=None, club=None, against=None, duel=None, tab=None, page=None, answer="1" if answered else None,
+              **(questions.to_params(st.session_state["question"]) if answered else {}))
         return
 
     with st.sidebar:

@@ -15,19 +15,31 @@ CSS = """
 :host { display: block; }
 * { box-sizing: border-box; }
 .root { position: relative; color: var(--text); }
-.sentence { margin: 0; font: 600 clamp(1.45rem, 4.2vw, 2.45rem)/1.7 Poppins, sans-serif; letter-spacing: -.01em; }
-.sentence + .sentence { margin-top: .35em; }
-.small { font-size: clamp(1.1rem, 2.6vw, 1.5rem); line-height: 1.75; }
+/* Before the answer: alone in the middle of the page */
+.ask { min-height: calc(100vh - 14rem); display: flex; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center; }
+.ask .sentences { max-width: 900px; }
+.sentence { margin: 0; font: 600 clamp(1.45rem, 4.2vw, 2.45rem)/1.75 Poppins, sans-serif; letter-spacing: -.01em; }
+.sentence + .sentence { margin-top: .2em; }
+.small { font-size: clamp(1.1rem, 2.6vw, 1.5rem); line-height: 1.85; }
+/* After it: a header above the answer */
+.header .sentence { font-size: clamp(1.25rem, 3vw, 1.9rem); }
+.header .small { font-size: clamp(1rem, 2.2vw, 1.2rem); }
+.submit { margin-top: 2.2rem; height: 52px; padding: 0 28px; border-radius: 14px; background: var(--text); color: var(--card);
+  font: 600 1.1rem Poppins, sans-serif; }
+.submit:hover { opacity: .85; }
+.submit:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.hint { margin-top: 1.2rem; max-width: 34rem; font: 400 .9rem/1.4 "Barlow Semi Condensed", sans-serif; color: var(--text-secondary); }
 .nowrap { white-space: nowrap; }
 button { font: inherit; color: inherit; border: none; cursor: pointer; background: none; padding: 0; }
-.gap { display: inline; padding: 0 .28em; margin: 0 .04em; border-radius: .3em; background: var(--control);
-  box-shadow: inset 0 -.08em 0 var(--text-faint); box-decoration-break: clone; -webkit-box-decoration-break: clone;
-  transition: background .12s; }
-.gap:hover, .gap[aria-expanded="true"] { background: var(--control-hover); box-shadow: inset 0 -.08em 0 var(--text); }
+/* A box of its own height, so that the line height leaves room between the rows */
+.gap { display: inline-block; max-width: calc(100% - 1em); white-space: normal; text-align: inherit; padding: .1em .32em; margin: 0 .04em; border-radius: .3em; line-height: 1.2;
+  vertical-align: baseline; background: var(--control); transition: background .12s; }
+.gap:hover, .gap[aria-expanded="true"] { background: var(--control-hover); }
 .gap:focus-visible, .remove:focus-visible, .menu :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.gap.add { color: var(--text-secondary); background: transparent; box-shadow: inset 0 0 0 .07em var(--text-faint); }
+.gap.add { color: var(--text-secondary); background: transparent; box-shadow: inset 0 0 0 .06em var(--text-faint); }
 .gap.add:hover { color: var(--text); background: var(--control); }
-input.gap { width: calc(var(--digits) * .68em + .7em); text-align: center; border: none; appearance: textfield;
+input.gap { width: calc(var(--digits) * .68em + .7em); height: 1.4em; padding-block: 0; text-align: center; border: none; appearance: textfield;
   -moz-appearance: textfield; font: inherit; color: inherit; }
 input.gap::-webkit-inner-spin-button, input.gap::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .remove { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em;
@@ -62,14 +74,15 @@ export default function ({ data, parentElement, setTriggerValue }) {
   const seasons = byKey(data.seasons), leagues = byKey(data.leagues);
   let menu = null;
 
-  const send = () => {
-    closeMenu();
-    render();
-    setTriggerValue("changed", {
+  const params = () => ({
       rank: q.rank, measure: q.measure, calc: q.calc, order: q.order, min: String(q.min),
       leagues: q.leagues.join("-"), from: String(q.from), to: String(q.to),
       where: q.where.map(c => `${c.field}.${c.op}.${c.value}`).join("~"),
-    });
+  });
+  const send = () => {
+    closeMenu();
+    render();
+    setTriggerValue("changed", params());
   };
 
   const closeMenu = () => {
@@ -294,7 +307,15 @@ export default function ({ data, parentElement, setTriggerValue }) {
       children.push(sentence(t.minimum, { min: choice(String(q.min), data.minimums.map(n => ({ key: n, label: String(n) })), q.min,
                                                        key => { q.min = key; }) }, "small"));
     }
-    root.replaceChildren(...children);
+    root.className = "root " + data.mode;
+    const sentences = Object.assign(document.createElement("div"), { className: "sentences" });
+    sentences.append(...children);
+    root.replaceChildren(sentences);
+    if (data.mode === "ask") {
+      const submit = Object.assign(document.createElement("button"), { type: "button", className: "submit", textContent: t.submit });
+      submit.onclick = () => { closeMenu(); setTriggerValue("submitted", params()); };
+      root.append(submit, Object.assign(document.createElement("div"), { className: "hint", textContent: t.hint }));
+    }
   };
 
   const outside = event => { if (menu && !event.composedPath().some(node => node === menu.element || node === menu.gap)) closeMenu(); };
@@ -312,7 +333,12 @@ export default function ({ data, parentElement, setTriggerValue }) {
 _cloze = st.components.v2.component("anstoss_cloze", css=CSS, js=JS)
 
 
-def sentence(data: Mapping, key: str) -> dict[str, str] | None:
-    """Show the sentence; returns the question as URL parameters right after it was changed, otherwise None."""
-    result = _cloze(data=data, key=key, on_changed_change=lambda: None)
-    return result.changed or None
+def sentence(data: Mapping, mode: str, key: str) -> tuple[dict[str, str] | None, bool]:
+    """Show the sentence, in the middle of the page with a button ("ask") or as a header above the answer ("header").
+
+    Returns the question as URL parameters right after it was changed or submitted, otherwise None, and whether it was submitted.
+    """
+    result = _cloze(data={**data, "mode": mode}, key=key, on_changed_change=lambda: None, on_submitted_change=lambda: None)
+    if result.submitted:
+        return result.submitted, True
+    return result.changed or None, False

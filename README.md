@@ -148,7 +148,8 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   checks like a shared link.
   To support more, add entries to `MEASURES`, `CONDITIONS` or `SUBJECTS`. Unlike in the builder, the URL holds
   language-independent keys; renaming one breaks saved links. Matches without the data needed do not count, and the page
-  says how many. The start page begins with one league, because loading all of them takes longer after a deployment.
+  says how many. Nothing is computed before the question is asked; afterwards
+  it stays on top as an editable header and every change is computed at once. The URL holds the question only then.
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
   or parameter breaks links that were saved before. The values are the labels shown, so the language is part of the URL
   too (`lang`); links without it are from before and open in German.

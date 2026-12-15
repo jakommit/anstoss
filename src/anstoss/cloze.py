@@ -16,8 +16,7 @@ CSS = """
 * { box-sizing: border-box; }
 .root { position: relative; color: var(--text); }
 /* Before the answer: alone in the middle of the page */
-.ask { min-height: calc(100vh - 14rem); display: flex; flex-direction: column; justify-content: center; align-items: center;
-  text-align: center; }
+.ask { min-height: calc(100vh - 14rem); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
 .ask .sentences { max-width: 900px; }
 .sentence { margin: 0; font: 600 clamp(1.45rem, 4.2vw, 2.45rem)/1.75 Poppins, sans-serif; letter-spacing: -.01em; }
 .sentence + .sentence { margin-top: .2em; }
@@ -33,14 +32,14 @@ CSS = """
 .nowrap { white-space: nowrap; }
 button { font: inherit; color: inherit; border: none; cursor: pointer; background: none; padding: 0; }
 /* A box of its own height, so that the line height leaves room between the rows */
-.gap { display: inline-block; max-width: calc(100% - 1em); white-space: normal; text-align: inherit; padding: .1em .32em; margin: 0 .04em; border-radius: .3em; line-height: 1.2;
+.gap { display: inline-block; max-width: calc(100% - 1em); white-space: normal; text-align: inherit; font-size: .78em; padding: .14em .4em; margin: 0 .04em; border-radius: .3em; line-height: 1.2;
   vertical-align: baseline; background: var(--control); transition: background .12s; }
 .gap:hover, .gap[aria-expanded="true"] { background: var(--control-hover); }
 .gap:focus-visible, .remove:focus-visible, .menu :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .gap.add { color: var(--text-secondary); background: transparent; box-shadow: inset 0 0 0 .06em var(--text-faint); }
 .gap.add:hover { color: var(--text); background: var(--control); }
 input.gap { width: calc(var(--digits) * .68em + .7em); height: 1.4em; padding-block: 0; text-align: center; border: none; appearance: textfield;
-  -moz-appearance: textfield; font: inherit; color: inherit; }
+  -moz-appearance: textfield; font: inherit; font-size: .78em; color: inherit; }
 input.gap::-webkit-inner-spin-button, input.gap::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .remove { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em;
   margin: 0 .15em; vertical-align: .05em; border-radius: 50%; font-size: .62em; color: var(--text-secondary); }

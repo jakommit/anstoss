@@ -153,6 +153,9 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
   or parameter breaks links that were saved before. The values are the labels shown, so the language is part of the URL
   too (`lang`); links without it are from before and open in German.
+- **Opponents link to their duel:** cards and table rows of a club's opponents are plain links (`duel_link`) to the
+  club page in the tab "Gegner" with that duel, keeping the other URL parameters. Opening one reloads the page, which
+  makes it shareable and lets it open in a new browser tab.
 - **Language:** code, comments and documentation are in English. The dashboard is available in German, English, Spanish, French, Italian and European
   Portuguese; it
   starts in the browser's language (English if that is none of them) and has a selection in the sidebar. German is the source:

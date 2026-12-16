@@ -5,8 +5,6 @@ Remove an entry once it is live; the README describes what exists.
 
 ## Next: small steps with the data we have
 
-- [ ] **Open a duel from anywhere:** clicking an opponent, e.g. in "Lieblings- und Angstgegner", opens its page in the
-      tab "Gegner".
 - [ ] **Exact scores in the match forecast:** most likely results and goals per team. The goal model already exists in
       `simulation.py`.
 - [ ] **Luck or skill:** goals compared with shots on target, per season. In the 2. Bundesliga and four other leagues

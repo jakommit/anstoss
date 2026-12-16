@@ -5,6 +5,7 @@ import sys
 from dataclasses import replace
 from html import escape
 from pathlib import Path
+from urllib.parse import urlencode
 
 SOURCE = Path(__file__).parent / "src"
 if str(SOURCE) not in sys.path:
@@ -252,6 +253,10 @@ img[src$="#invert"] { filter: invert(1); }
 .places .zone::before { content: ""; position: absolute; left: -3px; top: -2px; bottom: -2px; border-left: 2px dotted #e8474c; }
 
 /* Match cards */
+/* Opponents link to their duel: the whole card or name is the link */
+a.duel { color: inherit; text-decoration: none; transition: background .12s; }
+@media (hover: hover) { a.duel:hover { background: var(--control) !important; } .data-table a.duel:hover { background: none !important; text-decoration: underline; } }
+a.duel:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .match { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 10px; }
 .match .text { flex: 1; min-width: 0; }
 .match .name { font-weight: 600; line-height: 1.3; }
@@ -619,8 +624,8 @@ def opponent_cards(opponents):
             f'<i style="width:7px;height:7px;border-radius:50%;background:{color}"></i>{n} {one if n == 1 else many}</span>'
             for n, one, many, color in results)
         cards.append(
-            '<div style="display:flex;align-items:center;gap:16px;padding:14px 18px;margin-bottom:10px;'
-            f'{CARD}">'
+            f'<a class="duel" href="{escape(duel_link(team))}" style="display:flex;align-items:center;gap:16px;'
+            f'padding:14px 18px;margin-bottom:10px;{CARD}">'
             f'{crest(team, 44)}'
             '<div style="flex:1;min-width:0">'
             f'<div style="font-weight:600;font-size:1.05rem;line-height:1.3">{escape(team_name(team))}</div>'
@@ -629,7 +634,7 @@ def opponent_cards(opponents):
             '</div>'
             '<div style="text-align:right;flex:none;min-width:58px">'
             f'<div style="font-size:2.1rem;line-height:1;{FIGURE_FONT}">{number(row["PPG"])}</div>'
-            f'<div style="font-size:.75rem;color:var(--text-secondary)">{tr("Pkt./Spiel")}</div></div></div>')
+            f'<div style="font-size:.75rem;color:var(--text-secondary)">{tr("Pkt./Spiel")}</div></div></a>')
     st.html("".join(cards))
 
 
@@ -681,7 +686,7 @@ def overview_tab(league, matches, team_view, tables, team):
     if show_table:
         played = games[games["Season"] == season]
         data_table(tr_all("Gegner", "Ergebnis", "Punkte", "Platz"), [
-            [club_cell(g.Opponent, when(g)), score(g), c.Points, place(c.Pos)]
+            [club_cell(g.Opponent, when(g), opponent=True), score(g), c.Points, place(c.Pos)]
             for g, c in reversed(list(zip(played.itertuples(), course.itertuples())))])
     halves = [season_games["Points"] for _, season_games in games[games["Season"] == season].groupby(
         games[games["Season"] == season].reset_index().index.to_numpy() >= len(table) - 1)]
@@ -740,17 +745,35 @@ def column_title(text):
     st.html(f'<div style="font-weight:600;font-size:1.15rem">{escape(text)}</div>')
 
 
-def club_cell(team, note=""):
+def duel_link(opponent):
+    """Address of the duel of the club shown with `opponent`: its page in the tab "Gegner", other settings kept."""
+    params = {**st.query_params.to_dict(), "league": st.session_state["league"], "club": st.session_state["club"],
+              "duel": opponent, "tab": tr("Gegner|tab")}
+    params.pop("view", None)  # the club view needs no parameter
+    return "?" + urlencode(params)
+
+
+def club_cell(team, note="", opponent=False):
+    """Crest, name and note; the name of an opponent links to the duel."""
     small = f"<small>{escape(note)}</small>" if note else ""
-    return f"<div>{crest(team, 28)}<span>{escape(team_name(team))}{small}</span></div>"
+    name = escape(team_name(team))
+    if opponent:
+        name = f'<a class="duel" href="{escape(duel_link(team))}">{name}</a>'
+    return f"<div>{crest(team, 28)}<span>{name}{small}</span></div>"
 
 
-def match_cards(entries):
-    """Cards with a crest, a name, a note and a large value, given as (team, name, note, value, unit)."""
+def match_cards(entries, opponents=False):
+    """Cards with a crest, a name, a note and a large value, given as (team, name, note, value, unit).
+
+    With `opponents`, the teams are opponents of the club shown and each card links to the duel.
+    """
+    def tag(team):
+        return f'a class="match duel" href="{escape(duel_link(team))}"' if opponents else 'div class="match"'
+
     st.html("".join(
-        f'<div class="match" style="{CARD}">{crest(team, 40)}<div class="text"><div class="name">{escape(name)}</div>'
+        f'<{tag(team)} style="{CARD}">{crest(team, 40)}<div class="text"><div class="name">{escape(name)}</div>'
         f'<div class="note">{escape(note)}</div></div><div><div class="value">{escape(value)}</div>'
-        f'<div class="note" style="text-align:right">{escape(unit)}</div></div></div>'
+        f'<div class="note" style="text-align:right">{escape(unit)}</div></div></{tag(team).split()[0]}>'
         for team, name, note, value, unit in entries))
 
 
@@ -867,8 +890,7 @@ def favourites_section(games):
                     opponent_cards(group)
     if show_table:
         data_table(tr_all("Gegner", "Sp.", "S", "U", "N", "Schnitt"), [
-            [f"<div>{crest(name, 28)}<span>{escape(team_name(name))}</span></div>",
-             r.Played, r.Wins, r.Draws, r.Losses, number(r.PPG)]
+            [club_cell(name, opponent=True), r.Played, r.Wins, r.Draws, r.Losses, number(r.PPG)]
             for name, r in zip(opponents.index, opponents.itertuples())])
     st.caption(tr("Sortiert nach Punkten pro Spiel, nur Gegner mit mindestens {n} Duellen seit 2005/06. "
                   "Durchschnitt gegen alle Gegner: {value} Punkte pro Spiel.", n=MIN_MEETINGS, value=number(games["Points"].mean())))
@@ -927,10 +949,11 @@ def half_time_section(team_view, team, known):
                 with column:
                     column_title(label)
                     match_cards([(r.Opponent, team_name(r.Opponent), f"{when(r)}. "
-                                  + tr("Zur Pause {score}", score=half_time_score(r)), score(r), "") for r in group.itertuples()])
+                                  + tr("Zur Pause {score}", score=half_time_score(r)), score(r), "") for r in group.itertuples()],
+                                opponents=True)
     if show_table:
         data_table(tr_all("Gegner", "Pause", "Ergebnis"), [
-            [club_cell(r.Opponent, when(r)), half_time_score(r), score(r)]
+            [club_cell(r.Opponent, when(r), opponent=True), half_time_score(r), score(r)]
             for group in (rescued, wasted) for r in group.itertuples()])
     st.caption(tr("Die höchsten Pausenrückstände, aus denen noch Punkte wurden, und die höchsten Pausenführungen ohne Sieg. "
                   "Ergebnisse aus Vereinssicht. Zwischenstände innerhalb einer Halbzeit enthalten die Daten nicht."))
@@ -987,10 +1010,10 @@ def dna_tab(league, team_view, tables, team, seasons):
                         match_cards([
                             (r.Opponent, team_name(r.Opponent), f"{when(r)}. " + tr("Wahrscheinlichkeit: {value}", value=percent(r.Prob)),
                              score(r), "")
-                            for r in group.itertuples()])
+                            for r in group.itertuples()], opponents=True)
         if show_table:
             data_table(tr_all("Gegner", "Ergebnis", "Wahrsch."), [
-                [club_cell(r.Opponent, when(r)), score(r), percent(r.Prob)]
+                [club_cell(r.Opponent, when(r), opponent=True), score(r), percent(r.Prob)]
                 for group in (wins, losses) for r in group.itertuples()])
         st.caption(tr("Siege und Niederlagen, die nach den Wettquoten vor dem Spiel am unwahrscheinlichsten waren. Ergebnisse aus Vereinssicht."))
 
@@ -1051,7 +1074,8 @@ def records_tab(team_view, team):
         # Wins on the left, defeats on the right
         for side, column in enumerate(columns):
             with column:
-                match_cards([(m["Opponent"], label, f"{capitalized(against(m))}, {day(m.Date)}", score(m), "") for label, m in matches[side::2]])
+                match_cards([(m["Opponent"], label, f"{capitalized(against(m))}, {day(m.Date)}", score(m), "") for label, m in matches[side::2]],
+                            opponents=True)
     if show_table:
         data_table(tr_all("Rekord", "Datum", "Ergebnis"), [
             [f"<div><span>{label}<small>{escape(team_name(m['Opponent']))}</small></span></div>", day(m.Date), score(m)] for label, m in matches])

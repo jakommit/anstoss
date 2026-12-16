@@ -1711,7 +1711,7 @@ def cloze_data(question):
         "seasons": [{"key": start, "label": data.season_label(start)} for start in starts],
         "minimums": questions.MIN_MATCHES, "max": questions.NUMBER_RANGE[1], "max_conditions": questions.MAX_CONDITIONS,
         "texts": {
-            "order": {"desc": tr("am meisten|order"), "asc": tr("am wenigsten|order")},
+            "order": {"desc": tr("die meisten|order"), "asc": tr("die wenigsten|order")},
             "calc": {"mean": tr("pro Spiel"), "share": tr("anteilig"), "total": tr("insgesamt")},
             "period": tr("Gezählt werden {leagues}, {first} bis {last}."), "all_leagues": tr("alle Wettbewerbe"),
             "n_leagues": tr("{n} Wettbewerbe"), "and": tr(" und "), "where": tr("Nur Spiele, in denen gilt: {conditions}."),

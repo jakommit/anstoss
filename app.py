@@ -1715,7 +1715,7 @@ def cloze_data(question):
             "calc": {"mean": tr("pro Spiel"), "share": tr("anteilig"), "total": tr("insgesamt")},
             "period": tr("Gezählt werden {leagues}, {first} bis {last}."), "all_leagues": tr("alle Wettbewerbe"),
             "n_leagues": tr("{n} Wettbewerbe"), "and": tr(" und "), "where": tr("Nur Spiele, in denen gilt: {conditions}."),
-            "is": tr("ist"), "add": tr("Bedingung hinzufügen"), "more": tr("weitere Bedingung"), "remove": tr("Bedingung entfernen"),
+            "is": tr("ist"), "add": tr("Bedingung hinzufügen"), "remove": tr("Bedingung entfernen"),
             "minimum": tr("Mindestens {min} passende Spiele."), "search": tr("Suchen"), "done": tr("Fertig"), "number": tr("Zahl"),
             "empty": tr("Nichts gefunden. Versuch es mit einem anderen Begriff."), "submit": tr("Antwort zeigen"),
             "hint": tr("Tippe auf die markierten Stellen, um die Frage zu ändern. Die Antwort wird aus den Spielen seit 2005/06 berechnet."),

@@ -52,21 +52,34 @@ input.gap::-webkit-inner-spin-button, input.gap::-webkit-outer-spin-button { app
 .remove { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em;
   margin: 0 .15em; vertical-align: .05em; border-radius: 50%; font-size: .62em; color: var(--text-secondary); }
 .remove:hover { background: var(--control); color: var(--text); }
-.menu { position: absolute; z-index: 1000; width: min(340px, 100%); max-height: min(420px, 60vh); display: flex;
-  flex-direction: column; gap: 8px; padding: 8px; border-radius: 16px; background: var(--card);
-  box-shadow: 0 0 0 1px var(--grid), 0 12px 32px rgba(0, 0, 0, .18); font: 400 1rem/1.3 "Barlow Semi Condensed", sans-serif; }
-.menu input { width: 100%; height: 40px; padding: 0 12px; border: none; border-radius: 10px; font: inherit; color: inherit;
+/* The choices of a gap: a panel of tiles like the club and league picker */
+.menu { position: absolute; z-index: 1000; width: min(380px, 100%); max-height: min(560px, 70vh); display: flex;
+  flex-direction: column; gap: 12px; padding: 14px; border-radius: 20px; background: var(--card);
+  box-shadow: 0 0 0 1px var(--grid), 0 18px 48px rgba(0, 0, 0, .22); font: 400 1rem/1.3 "Barlow Semi Condensed", sans-serif;
+  transform-origin: top left; animation: open .16s ease-out; }
+.menu.wide { width: min(720px, 100%); }
+@keyframes open { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
+.menu input { width: 100%; height: 44px; flex: none; padding: 0 14px; border: none; border-radius: 12px; font: inherit; color: inherit;
   background: var(--control); }
-.menu input::placeholder { color: var(--text-secondary); }
-.options { overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
-.option { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 10px; text-align: left;
-  border-radius: 9px; font-size: 1.05rem; }
-.option:hover { background: var(--control); }
-.option[aria-checked="true"], .option[aria-selected="true"] { font-weight: 600; }
-.option .tick { flex: none; width: 1.1em; text-align: center; }
-.title { padding: 10px 10px 4px; font-size: .85rem; color: var(--text-secondary); }
-.empty { padding: 16px 10px; color: var(--text-secondary); }
-.done { height: 40px; border-radius: 10px; background: var(--control); font-weight: 600; }
+.menu input::placeholder { color: var(--text-secondary); opacity: 1; }
+.menu input:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.options { overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 2px 6px 6px; }
+.tiles { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.wide .tiles { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; text-align: left;
+  border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--grid); font-size: 1.1rem; line-height: 1.2;
+  transition: background .12s; }
+@media (hover: hover) { .option:hover { background: var(--control); } }
+.option[aria-checked="true"], .option[aria-selected="true"] { font-weight: 600; box-shadow: inset 0 0 0 2px var(--text); }
+.option img { flex: none; width: 36px; height: 36px; object-fit: contain; }
+.option img[src$="#invert"] { filter: invert(1); }
+.option .note { display: block; margin-top: 2px; font-size: .85rem; font-weight: 400; color: var(--text-secondary); }
+.title { margin: 14px 0 8px; font-size: .9rem; color: var(--text-secondary); }
+.title:first-child { margin-top: 2px; }
+.empty { padding: 24px 10px; text-align: center; color: var(--text-secondary); }
+@media (max-width: 640px) { .wide .tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); } }
+.done { height: 44px; flex: none; border-radius: 12px; background: var(--control); font-weight: 600; }
 .done:hover { background: var(--control-hover); }
 """
 
@@ -122,6 +135,8 @@ export default function ({ data, parentElement, setTriggerValue }) {
   };
 
   const optionList = (element, items, isChosen, choose, searchable) => {
+    // Long lists get a wide panel with several tiles per row
+    if (items.length > 8) element.classList.add("wide");
     const list = document.createElement("div");
     list.className = "options";
     list.setAttribute("role", "listbox");
@@ -137,23 +152,26 @@ export default function ({ data, parentElement, setTriggerValue }) {
     const fill = () => {
       const words = plain(search.value).split(/\\s+/).filter(Boolean);
       list.replaceChildren();
-      let title = null;
+      let title = null, tiles = null;
       for (const item of items) {
         if (!words.every(word => plain(item.label + " " + (item.search || "")).includes(word))) continue;
         if (item.group && item.group !== title && !words.length) {
           title = item.group;
+          tiles = null;
           list.append(Object.assign(document.createElement("div"), { className: "title", textContent: title }));
         }
+        if (!tiles) list.append(tiles = Object.assign(document.createElement("div"), { className: "tiles" }));
         const option = document.createElement("button");
         option.type = "button";
         option.className = "option";
         option.setAttribute("role", "option");
         option.setAttribute("aria-selected", String(isChosen(item)));
-        option.innerHTML = '<span class="tick"></span><span></span>';
-        option.firstChild.textContent = isChosen(item) ? "✓" : "";
-        option.lastChild.textContent = item.label;
+        if (item.image) option.append(Object.assign(document.createElement("img"), { src: item.image, alt: "", loading: "lazy" }));
+        const text = Object.assign(document.createElement("span"), { textContent: item.label });
+        if (item.note) text.append(Object.assign(document.createElement("small"), { className: "note", textContent: item.note }));
+        option.append(text);
         option.onclick = () => { choose(item); fill(); };
-        list.append(option);
+        tiles.append(option);
       }
       if (!list.children.length) list.append(Object.assign(document.createElement("div"), { className: "empty", textContent: t.empty }));
     };

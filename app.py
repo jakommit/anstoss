@@ -1707,7 +1707,8 @@ def cloze_data(question):
                       "count": measure.is_count} for key, measure in questions.MEASURES.items()],
         "conditions": sorted(conditions, key=lambda entry: entry["kind"]),  # situations first
         "operators": [{"key": key, "label": tr(label)} for key, label in questions.OPERATORS.items()],
-        "leagues": [{"key": code, "label": league.name, "search": f"{league.country} {tr(league.country)}"} for code, league in LEAGUES.items()],
+        "leagues": [{"key": item["id"], "label": item["name"], "note": item["note"], "image": item["image"], "search": item["search"]}
+                    for item in map(league_item, LEAGUES.values())],
         "seasons": [{"key": start, "label": data.season_label(start)} for start in starts],
         "minimums": questions.MIN_MATCHES, "max": questions.NUMBER_RANGE[1], "max_conditions": questions.MAX_CONDITIONS,
         "texts": {

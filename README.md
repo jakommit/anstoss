@@ -85,7 +85,7 @@ app.py             Streamlit dashboard: questions (start page: a sentence with g
                    chain of conditions),
                    club view (overview, home/away, opponents, course of matches, DNA,
                    records, forecast, builder) and
-                   league view (table, season forecast, records, titles, home advantage, trends, comparison of all leagues)
+                   league view (table, season forecast, records, awards, home advantage, trends, comparison of all leagues)
 static/            fonts: Poppins (headings), Barlow Semi Condensed (text), Barlow Condensed (key figures),
                    Iosevka Charon Mono (numbers in tables), all SIL OFL
 data/raw/          original CSVs (never edit by hand)
@@ -161,7 +161,7 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   icon from Lucide (`src/anstoss/icons/`, ISC license); Streamlit drops inline SVG, so the page draws them as CSS masks. The club view shows after the form curve, under "Auszeichnungen", every title in which the club
   is among the first three, as a tile with its icon and border in gold, silver or bronze (gold first), up to three side by side and more as a
   slide show. Its settings choose the
-  seasons and the minimum, as in the league tab "Titel", which shows the first three of every title on a podium, for a chosen period and minimum.
+  seasons and the minimum, as in the league tab "Auszeichnungen", which shows the first three of every title on a podium, for a chosen period and minimum.
 - **Opponents link to their duel:** cards and table rows of a club's opponents are plain links (`duel_link`) to the
   club page in the tab "Gegner" with that duel, keeping the other URL parameters. Opening one reloads the page, which
   makes it shareable and lets it open in a new browser tab.

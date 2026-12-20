@@ -385,7 +385,7 @@ EXAMPLES = {
 }
 # Names of the tabs, see i18n.py for the hints after "|"
 CLUB_TABS = ["Übersicht", "Heim & auswärts", "Gegner|tab", "Spielverlauf", "DNA", "Rekorde", "Prognose", "Baukasten"]
-LEAGUE_TABS = ["Tabelle", "Prognose", "Rekorde", "Titel", "Heimvorteil", "Entwicklung", "Ligavergleich"]
+LEAGUE_TABS = ["Tabelle", "Prognose", "Rekorde", "Auszeichnungen", "Heimvorteil", "Entwicklung", "Ligavergleich"]
 VIEWS = ["Fragen", "Verein", "Liga"]
 RANKING_BARS, RANKING_ROWS = 15, 100  # in the chart and in the table
 TABS = {"tab": CLUB_TABS, "page": LEAGUE_TABS}  # session state and URL parameter

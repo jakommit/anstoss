@@ -188,8 +188,10 @@ img[src$="#invert"] { filter: invert(1); }
 .medal-tile .result b { font: 600 2rem/1 Barlow Condensed, sans-serif; }
 .medal-tile .result small { font-size: .8rem; color: var(--text-secondary); }
 .title-carousel .arrows { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
-.title-carousel button { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--control);
-  color: var(--text); font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.title-carousel button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: none;
+  border-radius: 50%; background: var(--control); color: var(--text); cursor: pointer; }
+.title-carousel button i { width: 22px; height: 22px; background: currentColor;
+  -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
 .title-carousel button:hover:not(:disabled) { background: var(--control-hover); }
 .title-carousel button:disabled { opacity: .35; cursor: default; }
 .title-carousel button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -639,8 +641,8 @@ def club_titles(league, team_view, tables, team, seasons):
     if len(held) <= 3:
         st.html(f'<div class="club-titles" style="--tiles:{len(held)}">{tiles}</div>')
     else:
-        arrows = "".join(f'<button type="button" aria-label="{escape(label)}">{arrow}</button>'
-                         for label, arrow in ((tr("Zurück"), "‹"), (tr("Weiter"), "›")))
+        arrows = "".join(f'<button type="button" aria-label="{escape(label)}"><i style="--glyph:url({titles.icon_url(icon)})"></i></button>'
+                         for label, icon in ((tr("Zurück"), "chevron-left"), (tr("Weiter"), "chevron-right")))
         st.html(f'<div class="title-carousel"><div class="track">{tiles}</div><div class="arrows">{arrows}</div></div>'
                 f"<script>{CAROUSEL_JS}</script>", unsafe_allow_javascript=True)
     st.caption(tr("Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, "

@@ -175,19 +175,28 @@ img[src$="#invert"] { filter: invert(1); }
 .titles .badge:hover .tip, .titles .badge:focus .tip { visibility: visible; opacity: 1; }
 .titles .badge:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-/* All titles of a league: icon, name and description, then the holders with their value */
-.title-row { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 0 16px;
-  padding: 14px 0; border-top: 1px solid var(--grid); }
-.title-row:first-child { border-top: none; }
-.title-row .icon { font-size: 1.6rem; line-height: 1; text-align: center; }
-.title-row .name { font-weight: 600; line-height: 1.25; }
-.title-row .note, .title-row .none, .title-row small { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
-.title-row .holders { display: flex; flex-direction: column; gap: 6px; }
-.title-row .holder { display: flex; align-items: center; gap: 10px; padding: 4px 8px; margin: 0 -8px; border-radius: 9px;
-  color: inherit; text-decoration: none; }
-.title-row .holder span { flex: 1; min-width: 0; font-weight: 600; line-height: 1.25; }
-.title-row .holder small { display: block; font-weight: 400; }
-.title-row .holder b { font: 600 1.3rem/1 Barlow Condensed, sans-serif; white-space: nowrap; }
+/* All titles of a league: one tile per title with the first three on a podium, second left and third right */
+.title-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.title-tile { display: flex; flex-direction: column; gap: 18px; padding: 18px 20px 0; overflow: hidden; }
+.title-tile .head { display: flex; gap: 12px; align-items: flex-start; }
+.title-tile .head .icon { font-size: 1.7rem; line-height: 1.1; }
+.title-tile .name { font-weight: 600; font-size: 1.05rem; line-height: 1.25; }
+.title-tile .note, .title-tile .none { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
+.title-tile .none { margin: auto 0 0; padding: 0 0 20px; }
+.podium { margin-top: auto; display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; }
+.podium .place { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding-top: 4px;
+  border-radius: 9px 9px 0 0; text-align: center; }
+.podium .club { width: 100%; font-weight: 600; font-size: .85rem; line-height: 1.2; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.podium .value { font: 600 1.05rem/1.1 Barlow Condensed, sans-serif; white-space: nowrap; }
+.podium .first .value { font-size: 1.35rem; }
+.podium small { font-size: .75rem; color: var(--text-secondary); }
+.podium .step { align-self: stretch; margin-top: 6px; display: flex; justify-content: center; padding-top: 6px;
+  border-radius: 8px 8px 0 0; background: var(--control); font: 600 1.1rem/1 Barlow Condensed, sans-serif;
+  color: var(--text-secondary); }
+.podium .first .step { height: 64px; font-size: 1.5rem; color: var(--text); }
+.podium .second .step { height: 44px; }
+.podium .third .step { height: 30px; }
 
 /* Tables */
 .table-card { padding: 8px 20px; }
@@ -316,8 +325,7 @@ a.duel:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .places .cell { height: 24px; border-radius: 3px; }
   .places .head { font-size: .7rem; }
   .places .head:nth-child(even) { visibility: hidden; }
-  .title-row { grid-template-columns: 1.8rem minmax(0, 1fr); gap: 8px 12px; }
-  .title-row .holders { grid-column: 2; }
+  .title-tiles { grid-template-columns: 1fr; }
   /* The description spans the row of badges, so that it stays on the screen */
   .titles { position: relative; }
   .titles .badge { position: static; }
@@ -423,10 +431,10 @@ def load_titles(code, team_view, tables, version):
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
-def load_title_leaders(code, team_view, tables, first, last, min_matches, version):
-    """The holders of every title in the seasons from `first` to `last` (start years)."""
+def load_title_podiums(code, team_view, tables, first, last, min_matches, version):
+    """The first three of every title in the seasons from `first` to `last` (start years)."""
     view = load_title_view(code, team_view, tables, version)
-    return titles.leaders(view[view["SeasonStart"].between(first, last)], min_matches)
+    return {name: ranking.head(3) for name, ranking in titles.rankings(view[view["SeasonStart"].between(first, last)], min_matches).items()}
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
@@ -1668,26 +1676,37 @@ def league_titles_tab(league, team_view, tables, seasons):
         minimum = st.selectbox(tr("Mindestens"), questions.MIN_MATCHES, index=questions.MIN_MATCHES.index(titles.MIN_MATCHES),
                                key="title_min", format_func=matches_count, filter_mode=None, **everywhere)
     first, last = (int(season[:4]) for season in period)
-    found = load_title_leaders(league.code, team_view, tables, first, last, minimum, VERSION)
+    found = load_title_podiums(league.code, team_view, tables, first, last, minimum, VERSION)
 
-    rows = ""
+    tiles = ""
     for title in titles.TITLES:
-        leaders = found[title.name]
-        if leaders.empty:
-            holders = f'<div class="none">{escape(tr("Kein Verein mit genug Spielen"))}</div>'
+        podium = found[title.name]
+        if podium.empty:
+            places = f'<div class="none">{escape(tr("Kein Verein mit genug Spielen"))}</div>'
         else:
-            holders = "".join(
-                f'<a class="holder duel" href="{escape(club_link(league, r.Team))}">{crest(r.Team, 28)}'
-                f'<span>{escape(team_name(r.Team))}<small>{escape(matches_count(int(r.Matches)))}</small></span>'
-                f'<b>{escape(title_value(title, r.Parts))}</b></a>' for r in leaders.itertuples())
-        rows += (f'<div class="title-row"><div class="icon" aria-hidden="true">{title.icon}</div>'
-                 f'<div><div class="name">{escape(tr(title.name))}</div><div class="note">{escape(tr(title.description))}</div></div>'
-                 f'<div class="holders">{holders}</div></div>')
-    st.html(f'<div class="title-list" style="padding:4px 20px;{CARD}">{rows}</div>')
-    st.caption(tr("Platz 1 unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet. Ein Verein braucht "
-                  "die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen in beiden. "
-                  "Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.",
+            places = '<div class="podium">' + "".join(
+                podium_place(league, title, podium.iloc[i] if i < len(podium) else None, slot)
+                for i, slot in ((1, "second"), (0, "first"), (2, "third"))) + "</div>"
+        tiles += (f'<div class="title-tile" style="{CARD}"><div class="head"><span class="icon" aria-hidden="true">{title.icon}</span>'
+                  f'<div><div class="name">{escape(tr(title.name))}</div><div class="note">{escape(tr(title.description))}</div></div></div>'
+                  f'{places}</div>')
+    st.html(f'<div class="title-tiles">{tiles}</div>')
+    st.caption(tr("Die ersten drei unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet; den Titel trägt "
+                  "Platz 1. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen "
+                  "in beiden. Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.",
                   n=matches_count(titles.MIN_MATCHES)))
+
+
+def podium_place(league, title, row, slot):
+    """One place on the podium of a title: crest, name, value and the step with the rank. Empty without a club."""
+    if row is None:
+        return f'<div class="place {slot}"><div class="step"></div></div>'
+    size = 64 if slot == "first" else 40
+    return (f'<a class="place duel {slot}" href="{escape(club_link(league, row.Team))}" '
+            f'title="{escape(team_name(row.Team))}: {escape(matches_count(int(row.Matches)))}">{crest(row.Team, size)}'
+            f'<div class="club">{escape(team_name(row.Team))}</div>'
+            f'<div class="value">{escape(title_value(title, row.Parts))}</div>'
+            f'<div class="step">{place(int(row.Rank))}</div></a>')
 
 
 def trends_tab(league, matches):

@@ -158,7 +158,7 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   least `MIN_MATCHES` matches that count, and whoever is first holds the title, several clubs if they are equal. A value
   of 0 is no title. Titles that weigh two things (e.g. Robin Hood) add or subtract the two rates. Each title has an
   emoji as its icon; the badge shows its description on hover or tap. The badges always count all seasons and
-  `MIN_MATCHES`; the league tab "Titel" lets the period and the minimum be chosen.
+  `MIN_MATCHES`; the league tab "Titel" shows the first three of every title on a podium, for a chosen period and minimum.
 - **Opponents link to their duel:** cards and table rows of a club's opponents are plain links (`duel_link`) to the
   club page in the tab "Gegner" with that duel, keeping the other URL parameters. Opening one reloads the page, which
   makes it shareable and lets it open in a new browser tab.

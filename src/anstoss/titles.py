@@ -190,10 +190,11 @@ def prepare(team_view: pd.DataFrame, tables: pd.DataFrame, league: League) -> pd
     return view.assign(OwnThird=third, OpponentPos=position, OpponentRelegated=position >= relegation, FirstHalf=number < size - 1, **runs)
 
 
-def leaders(view: pd.DataFrame, min_matches: int | None = None) -> dict[str, pd.DataFrame]:
-    """For every title the clubs in first place: Team, Value, Parts (the value of every part) and Matches.
+def rankings(view: pd.DataFrame, min_matches: int | None = None) -> dict[str, pd.DataFrame]:
+    """For every title the ranking of the clubs: Rank, Team, Value, Parts (the value of every part) and Matches.
 
-    Matches are those that count, summed over the parts. A title without a holder has an empty frame.
+    Matches are those that count, summed over the parts. Clubs with a value of 0 or less are left out, since
+    "the most" of nothing is no title; a title without a holder has an empty frame.
     """
     min_matches = MIN_MATCHES if min_matches is None else min_matches
     found = {}
@@ -212,15 +213,14 @@ def leaders(view: pd.DataFrame, min_matches: int | None = None) -> dict[str, pd.
         ranking = questions.ranked(pd.DataFrame({
             "Team": table.index, "Value": value.to_numpy(), "Parts": list(map(tuple, table.to_numpy())),
             "Matches": matches.reindex(table.index).to_numpy()}))
-        # "The most" of nothing is no title
-        found[title.name] = ranking[(ranking["Rank"] == 1) & (ranking["Value"] > 0)].drop(columns="Rank").reset_index(drop=True)
+        found[title.name] = ranking[ranking["Value"] > 0].reset_index(drop=True)
     return found
 
 
 def holders(view: pd.DataFrame) -> dict[str, list[str]]:
     """The names of the titles of every club that holds at least one, in the order of TITLES."""
     held: dict[str, list[str]] = {}
-    for name, first in leaders(view).items():
-        for team in first["Team"]:
+    for name, ranking in rankings(view).items():
+        for team in ranking.loc[ranking["Rank"] == 1, "Team"]:
             held.setdefault(team, []).append(name)
     return held

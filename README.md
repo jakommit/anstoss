@@ -114,7 +114,7 @@ src/anstoss/
   situations.py    a club's results by half-time score, previous result, opponent strength and in single fixtures
   standings.py     partial tables, course of a season, all-time table, league records, trends, league comparison
   theme.py         light and dark colours of the dashboard
-  titles.py        titles of a club in its league (Aufbaugegner, Robin Hood, …), shown as badges in the club view and listed in the league view
+  titles.py        titles of a club in its league (Aufbaugegner, Robin Hood, …), shown as tiles in the club view and listed in the league view
   locales/         translations, one JSON file per language
   reference/       clubs.csv, club_names.csv (other languages) and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones
@@ -158,7 +158,8 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   least `MIN_MATCHES` matches that count, and whoever is first holds the title. Among equal values the club where the
   thing happened more often comes first; only clubs equal in both share a place. A value
   of 0 is no title. Titles that weigh two things (e.g. Robin Hood) add or subtract the two rates. Each title has an
-  emoji as its icon; the badge shows its description on hover or tap. The badges always count all seasons and
+  emoji as its icon, not shown at the moment. The club view shows the titles of the club after the form curve, as
+  tiles with their podium, up to three side by side and more as a slide show. It always counts all seasons and
   `MIN_MATCHES`; the league tab "Titel" shows the first three of every title on a podium, for a chosen period and minimum.
 - **Opponents link to their duel:** cards and table rows of a club's opponents are plain links (`duel_link`) to the
   club page in the tab "Gegner" with that duel, keeping the other URL parameters. Opening one reloads the page, which

@@ -163,17 +163,21 @@ img[src$="#invert"] { filter: invert(1); }
   position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 1.2rem;
 }
 
-/* Titles of a club: badges below the header, with their description on hover or focus */
-.titles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.titles .badge { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px;
-  border-radius: 999px; background: var(--control); font-weight: 600; font-size: .95rem; cursor: default; outline: none; }
-.titles .badge .icon { font-size: 1.1rem; line-height: 1; }
-.titles .badge .tip { position: absolute; z-index: 10; left: 0; top: calc(100% + 6px); width: max-content; max-width: 280px;
-  padding: 8px 12px; border-radius: 9px; background: var(--text); color: var(--card); font-weight: 400; font-size: .85rem;
-  line-height: 1.35; visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
-.titles .badge .tip small { display: block; margin-top: 4px; opacity: .75; font-size: .8rem; }
-.titles .badge:hover .tip, .titles .badge:focus .tip { visibility: visible; opacity: 1; }
-.titles .badge:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+/* Titles of a club: up to three tiles filling the width, more in a slide show of three at a time */
+.club-titles { display: grid; grid-template-columns: repeat(var(--tiles), minmax(0, 1fr)); gap: 28px; }
+.title-carousel .track { display: flex; gap: 28px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.title-carousel .track::-webkit-scrollbar { display: none; }
+.title-carousel .title-tile { flex: 0 0 calc((100% - 56px) / 3); scroll-snap-align: start; }
+/* Three side by side leave less room: slimmer padding, so that club names fit */
+.title-carousel .title-tile, .club-titles[style*="--tiles:3"] .title-tile { padding: 24px 16px 0; }
+.title-carousel .podium, .club-titles[style*="--tiles:3"] .podium { gap: 6px; }
+.title-carousel .podium .club, .club-titles[style*="--tiles:3"] .podium .club { font-size: .8rem; }
+.title-carousel .arrows { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+.title-carousel button { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--control);
+  color: var(--text); font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.title-carousel button:hover:not(:disabled) { background: var(--control-hover); }
+.title-carousel button:disabled { opacity: .35; cursor: default; }
+.title-carousel button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* All titles of a league: one tile per title with the first three on a podium, second left and third right */
 .title-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px; }
@@ -337,10 +341,8 @@ a.duel:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .places .head { font-size: .7rem; }
   .places .head:nth-child(even) { visibility: hidden; }
   .title-tiles { grid-template-columns: 1fr; }
-  /* The description spans the row of badges, so that it stays on the screen */
-  .titles { position: relative; }
-  .titles .badge { position: static; }
-  .titles .badge .tip { left: 0; right: 0; top: calc(100% + 6px); width: auto; max-width: none; }
+  .club-titles { grid-template-columns: 1fr; }
+  .title-carousel .title-tile { flex-basis: 85%; }
   .table-card { padding: 8px 10px; }
   .data-table .wide { display: none; }
   .data-table .team div { gap: 8px; }
@@ -577,17 +579,41 @@ def page_header(name, image, color):
     )
 
 
-def title_badges(names, first_season):
-    """One badge per title, with its description on hover; nothing without titles."""
+CAROUSEL_JS = """
+for (const carousel of document.querySelectorAll(".title-carousel:not([data-ready])")) {
+  carousel.dataset.ready = "1";
+  const track = carousel.querySelector(".track");
+  const [back, forward] = carousel.querySelectorAll("button");
+  const update = () => {
+    back.disabled = track.scrollLeft <= 1;
+    forward.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 1;
+  };
+  back.addEventListener("click", () => track.scrollBy({ left: -track.clientWidth, behavior: "smooth" }));
+  forward.addEventListener("click", () => track.scrollBy({ left: track.clientWidth, behavior: "smooth" }));
+  track.addEventListener("scroll", update, { passive: true });
+  update();
+}
+"""
+
+
+def club_titles(league, team_view, tables, team, seasons):
+    """The titles of the club as tiles with their podium: up to three side by side, more as a slide show."""
+    names = load_titles(league.code, team_view, tables, VERSION).get(team)
     if not names:
         return
-    note = tr("Platz 1 unter allen Vereinen der Liga seit {season}, bei mindestens {matches} Spielen, die zählen",
-              season=first_season, matches=titles.MIN_MATCHES)
-    badges = "".join(
-        f'<span class="badge" tabindex="0"><span class="icon" aria-hidden="true">{title.icon}</span>{escape(tr(title.name))}'
-        f'<span class="tip" role="tooltip">{escape(tr(title.description))}<small>{escape(note)}</small></span></span>'
-        for title in map(titles.BY_NAME.get, names))
-    st.html(f'<div class="titles">{badges}</div>')
+    first, last = (int(season[:4]) for season in (seasons[0], seasons[-1]))
+    podiums = load_title_podiums(league.code, team_view, tables, first, last, titles.MIN_MATCHES, VERSION)
+    tiles = "".join(title_tile(league, titles.BY_NAME[name], podiums[name]) for name in names)
+    st.subheader(tr("Titel"))
+    if len(names) <= 3:
+        st.html(f'<div class="club-titles" style="--tiles:{len(names)}">{tiles}</div>')
+    else:
+        arrows = "".join(f'<button type="button" aria-label="{escape(label)}">{arrow}</button>'
+                         for label, arrow in ((tr("Zurück"), "‹"), (tr("Weiter"), "›")))
+        st.html(f'<div class="title-carousel"><div class="track">{tiles}</div><div class="arrows">{arrows}</div></div>'
+                f"<script>{CAROUSEL_JS}</script>", unsafe_allow_javascript=True)
+    st.caption(tr("Platz 1 unter allen Vereinen der Liga seit {season}, bei mindestens {matches} Spielen, die zählen",
+                  season=seasons[0], matches=titles.MIN_MATCHES))
 
 
 def fixture_header(team, opponent):
@@ -732,7 +758,7 @@ def show(chart, height=320):
     )
 
 
-def overview_tab(league, matches, team_view, tables, team):
+def overview_tab(league, matches, team_view, tables, team, seasons):
     games = team_view[team_view["Team"] == team]
     positions = tables[tables["Team"] == team]
     latest = positions.iloc[-1]
@@ -791,6 +817,8 @@ def overview_tab(league, matches, team_view, tables, team):
     st.caption(tr("Elo-Rating: steigt mit Siegen, vor allem gegen starke Gegner, und fällt mit Niederlagen. 1500 (gepunktet) ist der Startwert. "
                   "Höchststand: {high} am {high_date}, Tiefststand: {low} am {low_date}. Lücken: Jahre in einer anderen Liga.",
                   high=f"{peak['Elo']:.0f}", high_date=day(peak["Date"]), low=f"{low['Elo']:.0f}", low_date=day(low["Date"])))
+
+    club_titles(league, team_view, tables, team, seasons)
 
 
 def trait_value(trait, value):
@@ -1689,25 +1717,27 @@ def league_titles_tab(league, team_view, tables, seasons):
     first, last = (int(season[:4]) for season in period)
     found = load_title_podiums(league.code, team_view, tables, first, last, minimum, VERSION)
 
-    tiles = ""
-    for title in titles.TITLES:
-        podium = found[title.name]
-        if podium.empty:
-            places = f'<div class="none">{escape(tr("Kein Verein mit genug Spielen"))}</div>'
-        else:
-            slots = [(podium.iloc[i] if i < len(podium) else None, slot) for i, slot in ((1, "second"), (0, "first"), (2, "third"))]
-            # First places are wider, all of them alike when several share it
-            widths = " ".join("1.15fr" if row is not None and row.Rank == 1 or row is None and slot == "first" else "1fr"
-                              for row, slot in slots)
-            places = (f'<div class="podium" style="grid-template-columns:{widths}">'
-                      + "".join(podium_place(league, title, row, slot) for row, slot in slots) + "</div>")
-        tiles += (f'<div class="title-tile" style="{CARD}"><div class="head"><div class="name">{escape(tr(title.name))}</div>'
-                  f'<div class="note">{escape(tr(title.description))}</div></div>{places}</div>')
+    tiles = "".join(title_tile(league, title, found[title.name]) for title in titles.TITLES)
     st.html(f'<div class="title-tiles">{tiles}</div>')
     st.caption(tr("Die ersten drei unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet; den Titel trägt "
                   "Platz 1. Bei gleichem Wert liegt vorn, bei wem es öfter vorkam. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen "
                   "in beiden. Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.",
                   n=matches_count(titles.MIN_MATCHES)))
+
+
+def title_tile(league, title, podium):
+    """A tile with the name and description of a title and its first three on a podium."""
+    if podium.empty:
+        places = f'<div class="none">{escape(tr("Kein Verein mit genug Spielen"))}</div>'
+    else:
+        slots = [(podium.iloc[i] if i < len(podium) else None, slot) for i, slot in ((1, "second"), (0, "first"), (2, "third"))]
+        # First places are wider, all of them alike when several share it
+        widths = " ".join("1.15fr" if row is not None and row.Rank == 1 or row is None and slot == "first" else "1fr"
+                          for row, slot in slots)
+        places = (f'<div class="podium" style="grid-template-columns:{widths}">'
+                  + "".join(podium_place(league, title, row, slot) for row, slot in slots) + "</div>")
+    return (f'<div class="title-tile" style="{CARD}"><div class="head"><div class="name">{escape(tr(title.name))}</div>'
+            f'<div class="note">{escape(tr(title.description))}</div></div>{places}</div>')
 
 
 def podium_place(league, title, row, slot):
@@ -2201,11 +2231,10 @@ def main():
         return
 
     page_header(team_name(team), crest(team, 80), clubs.get(team).primary)
-    title_badges(load_titles(code, team_view, tables, VERSION).get(team), seasons[0])
     overview, venues, versus, course, traits, record, forecast, custom = st.tabs(
         tr_all(*CLUB_TABS), key="tab", on_change="rerun")
     with overview:
-        overview_tab(league, matches, team_view, tables, team)
+        overview_tab(league, matches, team_view, tables, team, seasons)
     with venues:
         venue_tab(team_view, team, seasons)
     with versus:

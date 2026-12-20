@@ -637,5 +637,7 @@
   "Titel": "Títulos",
   "Kein Verein mit genug Spielen": "Ningún club con suficientes partidos",
   "Die ersten drei unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet; den Titel trägt Platz 1. Bei gleichem Wert liegt vorn, bei wem es öfter vorkam. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen in beiden. Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.": "Los tres primeros entre todos los clubes de la liga en el periodo elegido, calculado por partido; el título es para el 1.º. Con el mismo valor va delante el club en el que ocurrió más veces. Un club necesita el número elegido de partidos que cuentan para el título; en los títulos de dos partes, en ambas. Las proporciones van en porcentaje, todo lo demás por partido. En la vista de club cuentan todas las temporadas y {n}.",
-  "Mindestens": "Como mínimo"
+  "Mindestens": "Como mínimo",
+  "Zurück": "Atrás",
+  "Weiter": "Siguiente"
 }

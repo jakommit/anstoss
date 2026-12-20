@@ -637,5 +637,7 @@
   "Titel": "Títulos",
   "Kein Verein mit genug Spielen": "Nenhum clube com jogos suficientes",
   "Die ersten drei unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet; den Titel trägt Platz 1. Bei gleichem Wert liegt vorn, bei wem es öfter vorkam. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen in beiden. Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.": "Os três primeiros entre todos os clubes da liga no período escolhido, calculado por jogo; o título é do 1.º. Com o mesmo valor, fica à frente o clube em que aconteceu mais vezes. Um clube precisa do número escolhido de jogos que contam para o título; nos títulos com duas partes, em ambas. As proporções estão em percentagem, o resto por jogo. Na vista de clube contam todas as épocas e {n}.",
-  "Mindestens": "Pelo menos"
+  "Mindestens": "Pelo menos",
+  "Zurück": "Anterior",
+  "Weiter": "Seguinte"
 }

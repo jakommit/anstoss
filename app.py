@@ -172,6 +172,9 @@ img[src$="#invert"] { filter: invert(1); }
 .title-carousel .title-tile, .club-titles[style*="--tiles:3"] .title-tile { padding: 24px 16px 0; }
 .title-carousel .podium, .club-titles[style*="--tiles:3"] .podium { gap: 6px; }
 .title-carousel .podium .club, .club-titles[style*="--tiles:3"] .podium .club { font-size: .8rem; }
+/* The club alone on its step, in the middle */
+.podium.single { grid-template-columns: minmax(0, 220px); justify-content: center; }
+.podium.single .club { display: none; }  /* the page is the club's own */
 .title-carousel .arrows { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
 .title-carousel button { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--control);
   color: var(--text); font-size: 1.6rem; line-height: 1; cursor: pointer; }
@@ -205,7 +208,7 @@ img[src$="#invert"] { filter: invert(1); }
 .podium .rank1 .step { height: 64px; font-size: 1.5rem; }
 .podium .rank2 .step { height: 44px; }
 .podium .rank3 .step { height: 30px; }
-.podium a.place .step { background: color-mix(in srgb, var(--medal) 35%, var(--card));
+.podium :is(a, .single div).place .step { background: color-mix(in srgb, var(--medal) 35%, var(--card));
   color: color-mix(in srgb, var(--medal) 55%, var(--text)); transition: background .12s; }
 /* On hover the place lights up in its medal colour instead of the grey of other links */
 @media (hover: hover) {
@@ -438,9 +441,11 @@ def load_title_view(code, team_view, tables, version):
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
-def load_titles(code, team_view, tables, version):
-    """Names of the titles of every club of a league that holds one, over all seasons."""
-    return titles.holders(load_title_view(code, team_view, tables, version))
+def load_title_holders(code, team_view, tables, first, last, version):
+    """The clubs in first place of every title in the seasons from `first` to `last` (start years)."""
+    view = load_title_view(code, team_view, tables, version)
+    found = titles.rankings(view[view["SeasonStart"].between(first, last)])
+    return {name: ranking[ranking["Rank"] == 1] for name, ranking in found.items()}
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
@@ -597,23 +602,38 @@ for (const carousel of document.querySelectorAll(".title-carousel:not([data-read
 
 
 def club_titles(league, team_view, tables, team, seasons):
-    """The titles of the club as tiles with their podium: up to three side by side, more as a slide show."""
-    names = load_titles(league.code, team_view, tables, VERSION).get(team)
-    if not names:
+    """The titles the club holds in the chosen seasons, as tiles: up to three side by side, more as a slide show."""
+    with st.container(key="section_titles", horizontal=True, vertical_alignment="center"):
+        st.subheader(tr("Titel"))
+        with st.popover(tr("Zeitraum"), icon=":material/tune:", type="tertiary", width="content"):
+            period = st.select_slider(tr("Zeitraum"), seasons, value=(seasons[0], seasons[-1]), key="club_title_period",
+                                      bind="query-params", persist_state="session", width=360)
+    first, last = (int(season[:4]) for season in period)
+    held = [(titles.BY_NAME[name], holders[holders["Team"] == team].iloc[0])
+            for name, holders in load_title_holders(league.code, team_view, tables, first, last, VERSION).items()
+            if (holders["Team"] == team).any()]
+    span = period[0] if period[0] == period[-1] else tr("{start} bis {end}", start=period[0], end=period[-1])
+    if not held:
+        st.caption(tr("Keine Titel in {period}.", period=span))
         return
-    first, last = (int(season[:4]) for season in (seasons[0], seasons[-1]))
-    podiums = load_title_podiums(league.code, team_view, tables, first, last, titles.MIN_MATCHES, VERSION)
-    tiles = "".join(title_tile(league, titles.BY_NAME[name], podiums[name]) for name in names)
-    st.subheader(tr("Titel"))
-    if len(names) <= 3:
-        st.html(f'<div class="club-titles" style="--tiles:{len(names)}">{tiles}</div>')
+    tiles = "".join(club_title_tile(league, title, row) for title, row in held)
+    if len(held) <= 3:
+        st.html(f'<div class="club-titles" style="--tiles:{len(held)}">{tiles}</div>')
     else:
         arrows = "".join(f'<button type="button" aria-label="{escape(label)}">{arrow}</button>'
                          for label, arrow in ((tr("Zurück"), "‹"), (tr("Weiter"), "›")))
         st.html(f'<div class="title-carousel"><div class="track">{tiles}</div><div class="arrows">{arrows}</div></div>'
                 f"<script>{CAROUSEL_JS}</script>", unsafe_allow_javascript=True)
-    st.caption(tr("Platz 1 unter allen Vereinen der Liga seit {season}, bei mindestens {matches} Spielen, die zählen",
-                  season=seasons[0], matches=titles.MIN_MATCHES))
+    st.caption(tr("Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.",
+                  period=span, matches=titles.MIN_MATCHES))
+
+
+def club_title_tile(league, title, row):
+    """A tile with a title the club holds: name, description and the club alone on its step."""
+    place_html = podium_place(league, title, row, "first", link=False)
+    return (f'<div class="title-tile" style="{CARD}"><div class="head"><div class="name">{escape(tr(title.name))}</div>'
+            f'<div class="note">{escape(tr(title.description))}</div></div>'
+            f'<div class="podium single">{place_html}</div></div>')
 
 
 def fixture_header(team, opponent):
@@ -1740,17 +1760,21 @@ def title_tile(league, title, podium):
             f'<div class="note">{escape(tr(title.description))}</div></div>{places}</div>')
 
 
-def podium_place(league, title, row, slot):
-    """One place on the podium of a title: crest, name, value and the step with the rank. Empty without a club."""
+def podium_place(league, title, row, slot, link=True):
+    """One place on the podium of a title: crest, name, value and the step with the rank. Empty without a club.
+
+    With `link`, the place opens the club's page.
+    """
     if row is None:
         rank = {"first": 1, "second": 2, "third": 3}[slot]
         return f'<div class="place {slot} rank{rank}"><div class="step"></div></div>'
     size = 64 if row.Rank == 1 else 40
-    return (f'<a class="place duel {slot} rank{min(int(row.Rank), 3)}" href="{escape(club_link(league, row.Team))}" '
-            f'title="{escape(team_name(row.Team))}: {escape(matches_count(int(row.Matches)))}">{crest(row.Team, size)}'
+    tag = f'a class="place duel {slot} rank{min(int(row.Rank), 3)}" href="{escape(club_link(league, row.Team))}"' if link \
+        else f'div class="place {slot} rank{min(int(row.Rank), 3)}"'
+    return (f'<{tag} title="{escape(team_name(row.Team))}: {escape(matches_count(int(row.Matches)))}">{crest(row.Team, size)}'
             f'<div class="club">{escape(team_name(row.Team))}</div>'
             f'<div class="value">{escape(title_value(title, row.Parts))}</div>'
-            f'<div class="step">{place(int(row.Rank))}</div></a>')
+            f'<div class="step">{place(int(row.Rank))}</div></{tag.split()[0]}>')
 
 
 def trends_tab(league, matches):

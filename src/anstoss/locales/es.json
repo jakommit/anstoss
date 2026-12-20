@@ -633,11 +633,12 @@
   "Die meisten Punkte in der Rückrunde bei den wenigsten in der Hinrunde": "Más puntos en la segunda vuelta y menos en la primera",
   "Achterbahn": "Montaña rusa",
   "Die meisten Wechsel zwischen Sieg und Niederlage von einem Spiel zum nächsten": "Más cambios entre victoria y derrota de un partido al siguiente",
-  "Platz 1 unter allen Vereinen der Liga seit {season}, bei mindestens {matches} Spielen, die zählen": "1.º entre todos los clubes de la liga desde {season}, con al menos {matches} partidos que cuentan",
   "Titel": "Títulos",
   "Kein Verein mit genug Spielen": "Ningún club con suficientes partidos",
   "Die ersten drei unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet; den Titel trägt Platz 1. Bei gleichem Wert liegt vorn, bei wem es öfter vorkam. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen in beiden. Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.": "Los tres primeros entre todos los clubes de la liga en el periodo elegido, calculado por partido; el título es para el 1.º. Con el mismo valor va delante el club en el que ocurrió más veces. Un club necesita el número elegido de partidos que cuentan para el título; en los títulos de dos partes, en ambas. Las proporciones van en porcentaje, todo lo demás por partido. En la vista de club cuentan todas las temporadas y {n}.",
   "Mindestens": "Como mínimo",
   "Zurück": "Atrás",
-  "Weiter": "Siguiente"
+  "Weiter": "Siguiente",
+  "Keine Titel in {period}.": "Ningún título en {period}.",
+  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1.º entre todos los clubes de la liga en {period}, con al menos {matches} partidos que cuentan."
 }

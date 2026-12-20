@@ -633,11 +633,12 @@
   "Die meisten Punkte in der Rückrunde bei den wenigsten in der Hinrunde": "Most points in the second half of the season with the fewest in the first",
   "Achterbahn": "Rollercoaster",
   "Die meisten Wechsel zwischen Sieg und Niederlage von einem Spiel zum nächsten": "Most switches between win and defeat from one match to the next",
-  "Platz 1 unter allen Vereinen der Liga seit {season}, bei mindestens {matches} Spielen, die zählen": "1st among all clubs of the league since {season}, with at least {matches} matches that count",
   "Titel": "Titles",
   "Kein Verein mit genug Spielen": "No club with enough matches",
   "Die ersten drei unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet; den Titel trägt Platz 1. Bei gleichem Wert liegt vorn, bei wem es öfter vorkam. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen in beiden. Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.": "The top three among all clubs of the league in the chosen period, counted per match; 1st place holds the title. With equal values, the club where it happened more often comes first. A club needs the chosen number of matches that count for the title; for titles made of two parts, in both. Shares are in per cent, everything else per match. The club view counts all seasons and {n}.",
   "Mindestens": "At least",
   "Zurück": "Back",
-  "Weiter": "Next"
+  "Weiter": "Next",
+  "Keine Titel in {period}.": "No titles in {period}.",
+  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1st among all clubs of the league in {period}, with at least {matches} matches that count."
 }

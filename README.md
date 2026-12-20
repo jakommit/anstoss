@@ -114,6 +114,7 @@ src/anstoss/
   situations.py    a club's results by half-time score, previous result, opponent strength and in single fixtures
   standings.py     partial tables, course of a season, all-time table, league records, trends, league comparison
   theme.py         light and dark colours of the dashboard
+  titles.py        titles of a club in its league (Aufbaugegner, Robin Hood, …), shown as badges in the club view
   locales/         translations, one JSON file per language
   reference/       clubs.csv, club_names.csv (other languages) and the official final tables
 scripts/           build_tables.py: compares computed tables with the official ones
@@ -153,6 +154,10 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - **Shareable URLs:** league, club, tab and all settings of the builder are part of the URL. Renaming a metric, filter
   or parameter breaks links that were saved before. The values are the labels shown, so the language is part of the URL
   too (`lang`); links without it are from before and open in German.
+- **Titles** (`titles.py`) follow the ranking of the questions: a rate per match over all seasons of the league, at
+  least `MIN_MATCHES` matches that count, and whoever is first holds the title, several clubs if they are equal. A value
+  of 0 is no title. Titles that weigh two things (e.g. Robin Hood) add or subtract the two rates. Each title has an
+  emoji as its icon; the badge shows its description on hover or tap.
 - **Opponents link to their duel:** cards and table rows of a club's opponents are plain links (`duel_link`) to the
   club page in the tab "Gegner" with that duel, keeping the other URL parameters. Opening one reloads the page, which
   makes it shareable and lets it open in a new browser tab.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from anstoss import builder, clubs, dna, i18n, labels, leagues, questions, records, situations, standings
+from anstoss import builder, clubs, dna, i18n, labels, leagues, questions, records, situations, standings, titles
 
 ROOT = Path(__file__).parent.parent
 CONSTANTS = ("CLUB_TABS", "LEAGUE_TABS", "FULL_TABLE", "EXAMPLES", "VIEWS")
@@ -43,6 +43,7 @@ def texts_in_data():
     for name, grouping in builder.GROUPINGS.items():
         yield from (name, grouping.phrase)
     yield from questions.texts()
+    yield from titles.texts()
     for trait in dna.TRAITS:
         yield from (trait.label, trait.note, *trait.first, *trait.last)
     yield from (*records.STREAKS, *standings.VARIANTS)

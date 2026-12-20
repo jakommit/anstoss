@@ -33,7 +33,7 @@ import streamlit as st
 
 import anstoss
 
-from anstoss import builder, charts, cloze, clubs, config, data, dna, features, i18n, model, picker, questions, records, simulation, situations, standings
+from anstoss import builder, charts, cloze, clubs, config, data, dna, features, i18n, model, picker, questions, records, simulation, situations, standings, titles
 from anstoss.i18n import day, number, place, tr, tr_all
 from anstoss.labels import rounded_percentages, team_name
 from anstoss.leagues import LEAGUES
@@ -163,6 +163,18 @@ img[src$="#invert"] { filter: invert(1); }
   position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 1.2rem;
 }
 
+/* Titles of a club: badges below the header, with their description on hover or focus */
+.titles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.titles .badge { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px;
+  border-radius: 999px; background: var(--control); font-weight: 600; font-size: .95rem; cursor: default; outline: none; }
+.titles .badge .icon { font-size: 1.1rem; line-height: 1; }
+.titles .badge .tip { position: absolute; z-index: 10; left: 0; top: calc(100% + 6px); width: max-content; max-width: 280px;
+  padding: 8px 12px; border-radius: 9px; background: var(--text); color: var(--card); font-weight: 400; font-size: .85rem;
+  line-height: 1.35; visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
+.titles .badge .tip small { display: block; margin-top: 4px; opacity: .75; font-size: .8rem; }
+.titles .badge:hover .tip, .titles .badge:focus .tip { visibility: visible; opacity: 1; }
+.titles .badge:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
 /* Tables */
 .table-card { padding: 8px 20px; }
 .data-table { width: 100%; border-collapse: collapse; }
@@ -290,6 +302,10 @@ a.duel:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .places .cell { height: 24px; border-radius: 3px; }
   .places .head { font-size: .7rem; }
   .places .head:nth-child(even) { visibility: hidden; }
+  /* The description spans the row of badges, so that it stays on the screen */
+  .titles { position: relative; }
+  .titles .badge { position: static; }
+  .titles .badge .tip { left: 0; right: 0; top: calc(100% + 6px); width: auto; max-width: none; }
   .table-card { padding: 8px 10px; }
   .data-table .wide { display: none; }
   .data-table .team div { gap: 8px; }
@@ -377,6 +393,12 @@ def load_forecast(code, matches, version):
     # Without the first season, in which the ratings have not settled yet
     goal_model = simulation.fit_goal_model(rated[rated["SeasonStart"] > rated["SeasonStart"].min()])
     return simulation.simulate_season(season, elo.attrs["final_ratings"], goal_model, LEAGUES[code])
+
+
+@st.cache_data(ttl="6h", show_spinner=False)
+def load_titles(code, team_view, tables, version):
+    """Names of the titles of every club of a league that holds one."""
+    return titles.holders(titles.prepare(team_view, tables, LEAGUES[code]))
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
@@ -506,6 +528,19 @@ def page_header(name, image, color):
         f'{HEADING_FONT}">{escape(name)}</h1></div>'
         f'<div style="height:5px;border-radius:3px;background:{theme().visible(color)}"></div>'
     )
+
+
+def title_badges(names, first_season):
+    """One badge per title, with its description on hover; nothing without titles."""
+    if not names:
+        return
+    note = tr("Platz 1 unter allen Vereinen der Liga seit {season}, bei mindestens {matches} Spielen, die zählen",
+              season=first_season, matches=titles.MIN_MATCHES)
+    badges = "".join(
+        f'<span class="badge" tabindex="0"><span class="icon" aria-hidden="true">{title.icon}</span>{escape(tr(title.name))}'
+        f'<span class="tip" role="tooltip">{escape(tr(title.description))}<small>{escape(note)}</small></span></span>'
+        for title in map(titles.BY_NAME.get, names))
+    st.html(f'<div class="titles">{badges}</div>')
 
 
 def fixture_header(team, opponent):
@@ -2059,6 +2094,7 @@ def main():
         return
 
     page_header(team_name(team), crest(team, 80), clubs.get(team).primary)
+    title_badges(load_titles(code, team_view, tables, VERSION).get(team), seasons[0])
     overview, venues, versus, course, traits, record, forecast, custom = st.tabs(
         tr_all(*CLUB_TABS), key="tab", on_change="rerun")
     with overview:

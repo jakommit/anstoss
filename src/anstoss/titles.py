@@ -1,0 +1,207 @@
+"""Titles of honour (and of mockery) for the clubs of a league, shown as badges in the club view.
+
+A title goes to the club in first place of its ranking, as in a question (see questions.py): the value is a rate per
+match, a club needs MIN_MATCHES matches that count, and clubs with equal values share the first place, so a title can
+have several holders, but only with a value above 0. All seasons of the league count. Some titles combine two rates, e.g. losses against weak
+opponents plus wins against strong ones.
+
+Opponents are placed by their final position in the season of the match, as everywhere in the app (README).
+Names and descriptions are German and translated when they are shown.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import pandas as pd
+
+from . import builder, questions
+from .leagues import League
+
+MIN_MATCHES = 20
+RUN = 3  # matches in a row before the match, for Aufbaugegner and Serienkiller
+LONG_SHOT, SAFE_BET = 4.0, 1.5  # Bet365 odds for a win
+SAFE_BET_TEXT = f"{SAFE_BET:g}".replace(".", ",")  # with a German decimal comma
+HEAVY = 4  # goals of difference
+SPECTACLE = 5  # goals in a match
+HALF_TIME_POINTS = {"Führung": 3, "Gleichstand": 1, "Rückstand": 0}
+
+Column = Callable[[pd.DataFrame], pd.Series]
+
+
+@dataclass(frozen=True)
+class Rate:
+    """`value` per match, NaN where the match does not count; divided by the sum of `per`, or by the matches."""
+    value: Column
+    per: Column | None = None
+
+
+@dataclass(frozen=True)
+class Title:
+    name: str
+    icon: str
+    description: str
+    parts: tuple[tuple[float, Rate], ...]  # weight and rate; the value of a club is the weighted sum
+
+
+def _share(counts: Column, hit: Column) -> Rate:
+    """Share of the matches for which `counts` holds in which `hit` holds."""
+    return Rate(lambda v: hit(v).astype(float).where(counts(v).fillna(False).astype(bool)))
+
+
+def _points(counts: Column) -> Rate:
+    return Rate(lambda v: v["Points"].astype(float).where(counts(v).fillna(False).astype(bool)))
+
+
+def _all(v: pd.DataFrame) -> pd.Series:
+    return pd.Series(True, index=v.index)
+
+
+def _won(v):
+    return v["Result"] == "W"
+
+
+def _lost(v):
+    return v["Result"] == "L"
+
+
+def _margin(v):
+    return v["GoalsFor"] - v["GoalsAgainst"]
+
+
+def _third(name: str) -> Column:
+    return lambda v: v["OpponentThird"] == name
+
+
+def _half_time(state: str) -> Column:
+    return lambda v: builder.half_time_state(v) == state
+
+
+def _title(name: str, icon: str, description: str, *parts: Rate | tuple[float, Rate]) -> Title:
+    return Title(name, icon, description, tuple(part if isinstance(part, tuple) else (1.0, part) for part in parts))
+
+
+TITLES = [
+    _title("Aufbaugegner", "🩹", f"Die meisten Niederlagen gegen Vereine, die vorher mindestens {RUN} Spiele in Folge verloren hatten",
+           _share(lambda v: v["OpponentLossRun"] >= RUN, _lost)),
+    _title("Serienkiller", "✂️", f"Die meisten Siege gegen Vereine, die vorher mindestens {RUN} Spiele in Folge gewonnen hatten",
+           _share(lambda v: v["OpponentWinRun"] >= RUN, _won)),
+    _title("Robin Hood", "🏹", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
+           "zusammen mit den meisten Siegen gegen Vereine aus dem oberen Tabellendrittel",
+           _share(_third("bottom"), _lost), _share(_third("top"), _won)),
+    _title("Wohltäter", "🎁", "Die meisten Niederlagen gegen Mannschaften auf Abstiegs- und Relegationsplätzen",
+           _share(lambda v: v["OpponentRelegated"], _lost)),
+    _title("Riesentöter", "🪨", "Die meisten Siege gegen Vereine aus dem oberen Tabellendrittel",
+           _share(_third("top"), _won)),
+    _title("Angsthase", "🐇", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel",
+           _share(_third("bottom"), _lost)),
+    _title("Spielverderber", "🧨", "Die meisten Siege gegen den Meister der Saison",
+           _share(lambda v: v["OpponentPos"] == 1, _won)),
+    _title("Kellerkönig", "🔦", "Die meisten Punkte gegen das untere Tabellendrittel bei den wenigsten gegen das obere",
+           _points(_third("bottom")), (-1.0, _points(_third("top")))),
+    _title("Pokalschreck", "👻", f"Die meisten Siege als klarer Außenseiter (Siegquote über {LONG_SHOT:g})",
+           _share(lambda v: v["WinOdds"] > LONG_SHOT, _won)),
+    _title("Wettschein-Killer", "💸", f"Die meisten Niederlagen als klarer Favorit (Siegquote unter {SAFE_BET_TEXT})",
+           _share(lambda v: v["WinOdds"] < SAFE_BET, _lost)),
+    _title("Langweiler", "😴", "Die meisten Spiele, die so ausgingen, wie die Wettquoten es versprachen",
+           _share(lambda v: builder.role(v).notna(),
+                  lambda v: ((builder.role(v) == "Favorit") & _won(v)) | ((builder.role(v) == "Außenseiter") & _lost(v)))),
+    _title("Comeback-König", "🔥", "Die meisten Siege nach einem Rückstand zur Pause",
+           _share(_half_time("Rückstand"), _won)),
+    _title("Umfaller", "🎳", "Die meisten Niederlagen nach einer Führung zur Pause",
+           _share(_half_time("Führung"), _lost)),
+    _title("Spätzünder", "⏰", "Der größte Anteil der eigenen Tore nach der Pause",
+           Rate(lambda v: (v["GoalsFor"] - v["HalfTimeFor"]).where(v["GoalsFor"] > 0), lambda v: v["GoalsFor"])),
+    _title("Zweite-Halbzeit-Mannschaft", "🔋", "Die meisten Punkte, die nach der Pause dazugewonnen wurden, gemessen am Halbzeitstand",
+           Rate(lambda v: v["Points"] - builder.half_time_state(v).map(HALF_TIME_POINTS))),
+    _title("Remis-König", "🤝", "Die meisten Unentschieden", _share(_all, lambda v: v["Result"] == "D")),
+    _title("Beton", "🧱", "Die meisten Spiele, die 0:0 ausgingen",
+           _share(_all, lambda v: (v["GoalsFor"] == 0) & (v["GoalsAgainst"] == 0))),
+    _title("Minimalist", "☝️", "Die meisten 1:0-Siege",
+           _share(_all, lambda v: (v["GoalsFor"] == 1) & (v["GoalsAgainst"] == 0))),
+    _title("Spektakel", "🎆", f"Die meisten Spiele mit {SPECTACLE} oder mehr Toren",
+           _share(_all, lambda v: v["GoalsFor"] + v["GoalsAgainst"] >= SPECTACLE)),
+    _title("Schützenfestgeber", "🎪", f"Die meisten Niederlagen mit {HEAVY} oder mehr Toren Unterschied",
+           _share(_all, lambda v: _margin(v) <= -HEAVY)),
+    _title("Knapp daneben", "📏", "Die meisten Niederlagen mit einem Tor Unterschied",
+           _share(_all, lambda v: _margin(v) == -1)),
+    _title("Effizienzwunder", "🎯", "Die meisten Siege in Spielen mit weniger Schüssen als der Gegner",
+           _share(lambda v: v["Shots"] < v["ShotsAgainst"], _won)),
+    _title("Chancentod", "💀", "Die meisten Spiele ohne Sieg trotz mehr Schüssen aufs Tor als der Gegner",
+           _share(lambda v: v["ShotsOnTarget"] > v["ShotsOnTargetAgainst"], lambda v: ~_won(v))),
+    _title("Eckenkönig ohne Ertrag", "🚩", "Die meisten Ecken in Spielen ohne eigenes Tor",
+           Rate(lambda v: v["Corners"].where(v["GoalsFor"] == 0))),
+    _title("Treter", "🥾", "Die meisten Gelben Karten pro Spiel", Rate(lambda v: v["YellowCards"])),
+    _title("Rote Laterne der Fairness", "🟥", "Die meisten Roten Karten pro Spiel", Rate(lambda v: v["RedCards"])),
+    _title("Unterzahl-Helden", "🦸", "Die meisten Punkte in Spielen mit eigener Roter Karte",
+           _points(lambda v: v["RedCards"] > 0)),
+    _title("Heimmacht", "🏰", "Der größte Unterschied zwischen den Punkten zu Hause und auswärts",
+           _points(lambda v: v["IsHome"]), (-1.0, _points(lambda v: ~v["IsHome"]))),
+    _title("Herbstmeister-Fluch", "🍂", "Die meisten Punkte in der Hinrunde bei den wenigsten in der Rückrunde",
+           _points(lambda v: v["FirstHalf"]), (-1.0, _points(lambda v: ~v["FirstHalf"]))),
+    _title("Frühlingserwachen", "🌷", "Die meisten Punkte in der Rückrunde bei den wenigsten in der Hinrunde",
+           _points(lambda v: ~v["FirstHalf"]), (-1.0, _points(lambda v: v["FirstHalf"]))),
+    _title("Achterbahn", "🎢", "Die meisten Wechsel zwischen Sieg und Niederlage von einem Spiel zum nächsten",
+           _share(lambda v: v["Previous"].notna(),
+                  lambda v: ((v["Previous"] == "w") & _lost(v)) | ((v["Previous"] == "l") & _won(v)))),
+]
+
+
+BY_NAME = {title.name: title for title in TITLES}
+
+
+def texts():
+    """All texts that need a translation."""
+    for title in TITLES:
+        yield from (title.name, title.description)
+
+
+def _run_before(view: pd.DataFrame, result: str) -> pd.Series:
+    """How many matches in a row with `result` a team had right before each match; streaks go over the summer break."""
+    hit = view["Result"] == result
+    breaks = (~hit).groupby(view["Team"]).cumsum()
+    run = hit.astype(int).groupby([view["Team"], breaks]).cumsum()
+    return run.groupby(view["Team"]).shift(fill_value=0)
+
+
+def prepare(team_view: pd.DataFrame, tables: pd.DataFrame, league: League) -> pd.DataFrame:
+    """Team view of a league with the columns the titles need."""
+    view = questions.prepare(team_view, tables, league.code)
+    places = tables.set_index(["Team", "Season"])
+    opponent = pd.MultiIndex.from_frame(view[["Opponent", "Season"]])
+    position = pd.Series(places["Pos"].reindex(opponent).to_numpy(), index=view.index)
+    size = pd.Series(places["Teams"].reindex(pd.MultiIndex.from_frame(view[["Team", "Season"]])).to_numpy(), index=view.index)
+    relegation = view["SeasonStart"].astype(int).map(league.relegation_from)
+
+    runs = {}
+    for result, column in (("L", "OpponentLossRun"), ("W", "OpponentWinRun")):
+        own = pd.Series(_run_before(view, result).to_numpy(), index=pd.MultiIndex.from_frame(view[["MatchId", "Team"]]))
+        runs[column] = own.reindex(pd.MultiIndex.from_frame(view[["MatchId", "Opponent"]])).to_numpy()
+    # By the number of the match in the club's season, so that the first half of a running season is complete first
+    number = view.groupby(["Team", "Season"]).cumcount()
+    return view.assign(OpponentPos=position, OpponentRelegated=position >= relegation, FirstHalf=number < size - 1, **runs)
+
+
+def holders(view: pd.DataFrame) -> dict[str, list[str]]:
+    """The names of the titles of every club that holds at least one, in the order of TITLES."""
+    held: dict[str, list[str]] = {}
+    for title in TITLES:
+        value, matches = None, None
+        for weight, rate in title.parts:
+            rows = pd.DataFrame({"Team": view["Team"], "Value": rate.value(view).astype(float)})
+            rows["Per"] = rate.per(view).astype(float) if rate.per else 1.0
+            rows = rows.dropna()
+            groups = rows.groupby("Team").agg(Sum=("Value", "sum"), Per=("Per", "sum"), Matches=("Value", "size"))
+            groups = groups[(groups["Matches"] >= MIN_MATCHES) & (groups["Per"] > 0)]
+            part = weight * groups["Sum"] / groups["Per"]
+            value = part if value is None else (value + part).dropna()
+            matches = groups["Matches"] if matches is None else matches.add(groups["Matches"]).dropna()
+        if value is None or value.empty:
+            continue
+        ranking = questions.ranked(pd.DataFrame({"Team": value.index, "Value": value.to_numpy(),
+                                                 "Matches": matches.reindex(value.index).to_numpy()}))
+        # "The most" of nothing is no title
+        for team in ranking.loc[(ranking["Rank"] == 1) & (ranking["Value"] > 0), "Team"]:
+            held.setdefault(team, []).append(title.name)
+    return held

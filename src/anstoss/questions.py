@@ -253,10 +253,15 @@ def evaluate(view: pd.DataFrame, question: Question) -> Answer:
             # Assigned from the selected groups: a Series of all groups would fill an empty frame with them
             groups = groups.assign(Value=groups["Sum"] / groups["Per"] * (100 if measure.percent else 1))
         ranking = groups.drop(columns=["Sum", "Per"])
+    return Answer(ranked(ranking, question.ascending), left_out, missing)
+
+
+def ranked(table: pd.DataFrame, ascending: bool = False) -> pd.DataFrame:
+    """`table` sorted by its column Value, with a column Rank in front; equal values share a rank."""
     # Among equals, the one with more matches comes first
-    ranking = ranking.sort_values(["Value", "Matches"], ascending=[question.ascending, False], kind="stable").reset_index(drop=True)
-    ranking.insert(0, "Rank", ranking["Value"].round(9).rank(method="min", ascending=question.ascending).astype(int))
-    return Answer(ranking, left_out, missing)
+    table = table.sort_values(["Value", "Matches"], ascending=[ascending, False], kind="stable").reset_index(drop=True)
+    table.insert(0, "Rank", table["Value"].round(9).rank(method="min", ascending=ascending).astype(int))
+    return table
 
 
 def to_params(question: Question) -> dict[str, str | None]:

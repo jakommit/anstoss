@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from . import builder, questions
+from . import builder, questions, situations
 from .leagues import League
 
 MIN_MATCHES = 20
@@ -92,10 +92,12 @@ TITLES = [
            _share(_third("bottom"), _lost), _share(_third("top"), _won)),
     _title("Wohltäter", "🎁", "Die meisten Niederlagen gegen Mannschaften auf Abstiegs- und Relegationsplätzen",
            _share(lambda v: v["OpponentRelegated"], _lost)),
-    _title("Riesentöter", "🪨", "Die meisten Siege gegen Vereine aus dem oberen Tabellendrittel",
-           _share(_third("top"), _won)),
-    _title("Angsthase", "🐇", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel",
-           _share(_third("bottom"), _lost)),
+    _title("Riesentöter", "🪨", "Die meisten Siege gegen Vereine aus dem oberen Tabellendrittel, "
+           "wenn man selbst nicht im oberen Drittel stand",
+           _share(lambda v: _third("top")(v) & (v["OwnThird"] != "top"), _won)),
+    _title("Angsthase", "🐇", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
+           "wenn man selbst nicht im unteren Drittel stand",
+           _share(lambda v: _third("bottom")(v) & (v["OwnThird"] != "bottom"), _lost)),
     _title("Spielverderber", "🧨", "Die meisten Siege gegen den Meister der Saison",
            _share(lambda v: v["OpponentPos"] == 1, _won)),
     _title("Kellerkönig", "🔦", "Die meisten Punkte gegen das untere Tabellendrittel bei den wenigsten gegen das obere",
@@ -180,7 +182,9 @@ def prepare(team_view: pd.DataFrame, tables: pd.DataFrame, league: League) -> pd
         runs[column] = own.reindex(pd.MultiIndex.from_frame(view[["MatchId", "Opponent"]])).to_numpy()
     # By the number of the match in the club's season, so that the first half of a running season is complete first
     number = view.groupby(["Team", "Season"]).cumcount()
-    return view.assign(OpponentPos=position, OpponentRelegated=position >= relegation, FirstHalf=number < size - 1, **runs)
+    own = view.assign(Opponent=view["Team"])  # the club's own third, found the way the opponent's is
+    third = situations.opponent_third(own, tables).map(dict(zip(situations.THIRDS, ["top", "middle", "bottom"])))
+    return view.assign(OwnThird=third, OpponentPos=position, OpponentRelegated=position >= relegation, FirstHalf=number < size - 1, **runs)
 
 
 def holders(view: pd.DataFrame) -> dict[str, list[str]]:

@@ -50,3 +50,12 @@ def test_combined_rates_need_both_parts(monkeypatch):
     view = prepared(season([("A", "B", 2, 0), ("A", "C", 2, 0), ("B", "C", 1, 0), ("C", "B", 0, 1)]))
     held = titles.holders(view)
     assert "Heimmacht" not in held.get("A", []) and "Heimmacht" in held["B"]
+
+
+def test_giant_killers_are_not_strong_themselves(monkeypatch):
+    monkeypatch.setattr(titles, "MIN_MATCHES", 1)
+    # A wins the league, so its own wins never count; C's win over A does
+    view = prepared(season([("A", "B", 2, 0), ("B", "A", 0, 1), ("C", "A", 1, 0), ("A", "C", 3, 0), ("B", "C", 2, 0), ("C", "B", 0, 2)]))
+    assert view.loc[view["Team"] == "A", "OwnThird"].eq("top").all()
+    held = titles.holders(view)
+    assert "Riesentöter" in held["C"] and "Riesentöter" not in held.get("A", [])

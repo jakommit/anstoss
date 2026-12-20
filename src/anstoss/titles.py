@@ -35,6 +35,7 @@ class Rate:
     """`value` per match, NaN where the match does not count; divided by the sum of `per`, or by the matches."""
     value: Column
     per: Column | None = None
+    percent: bool = False  # a share, shown in per cent
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ class Title:
 
 def _share(counts: Column, hit: Column) -> Rate:
     """Share of the matches for which `counts` holds in which `hit` holds."""
-    return Rate(lambda v: hit(v).astype(float).where(counts(v).fillna(False).astype(bool)))
+    return Rate(lambda v: hit(v).astype(float).where(counts(v).fillna(False).astype(bool)), percent=True)
 
 
 def _points(counts: Column) -> Rate:
@@ -116,7 +117,7 @@ TITLES = [
     _title("Umfaller", "🎳", "Die meisten Niederlagen nach einer Führung zur Pause",
            _share(_half_time("Führung"), _lost)),
     _title("Spätzünder", "⏰", "Der größte Anteil der eigenen Tore nach der Pause",
-           Rate(lambda v: (v["GoalsFor"] - v["HalfTimeFor"]).where(v["GoalsFor"] > 0), lambda v: v["GoalsFor"])),
+           Rate(lambda v: (v["GoalsFor"] - v["HalfTimeFor"]).where(v["GoalsFor"] > 0), lambda v: v["GoalsFor"], percent=True)),
     _title("Zweite-Halbzeit-Mannschaft", "🔋", "Die meisten Punkte, die nach der Pause dazugewonnen wurden, gemessen am Halbzeitstand",
            Rate(lambda v: v["Points"] - builder.half_time_state(v).map(HALF_TIME_POINTS))),
     _title("Remis-König", "🤝", "Die meisten Unentschieden", _share(_all, lambda v: v["Result"] == "D")),
@@ -189,25 +190,37 @@ def prepare(team_view: pd.DataFrame, tables: pd.DataFrame, league: League) -> pd
     return view.assign(OwnThird=third, OpponentPos=position, OpponentRelegated=position >= relegation, FirstHalf=number < size - 1, **runs)
 
 
-def holders(view: pd.DataFrame) -> dict[str, list[str]]:
-    """The names of the titles of every club that holds at least one, in the order of TITLES."""
-    held: dict[str, list[str]] = {}
+def leaders(view: pd.DataFrame, min_matches: int | None = None) -> dict[str, pd.DataFrame]:
+    """For every title the clubs in first place: Team, Value, Parts (the value of every part) and Matches.
+
+    Matches are those that count, summed over the parts. A title without a holder has an empty frame.
+    """
+    min_matches = MIN_MATCHES if min_matches is None else min_matches
+    found = {}
     for title in TITLES:
-        value, matches = None, None
+        parts, matches = [], None
         for weight, rate in title.parts:
             rows = pd.DataFrame({"Team": view["Team"], "Value": rate.value(view).astype(float)})
             rows["Per"] = rate.per(view).astype(float) if rate.per else 1.0
             rows = rows.dropna()
             groups = rows.groupby("Team").agg(Sum=("Value", "sum"), Per=("Per", "sum"), Matches=("Value", "size"))
-            groups = groups[(groups["Matches"] >= MIN_MATCHES) & (groups["Per"] > 0)]
-            part = weight * groups["Sum"] / groups["Per"]
-            value = part if value is None else (value + part).dropna()
+            groups = groups[(groups["Matches"] >= min_matches) & (groups["Per"] > 0)]
+            parts.append(groups["Sum"] / groups["Per"])
             matches = groups["Matches"] if matches is None else matches.add(groups["Matches"]).dropna()
-        if value is None or value.empty:
-            continue
-        ranking = questions.ranked(pd.DataFrame({"Team": value.index, "Value": value.to_numpy(),
-                                                 "Matches": matches.reindex(value.index).to_numpy()}))
+        table = pd.concat(parts, axis=1, join="inner")
+        value = sum(weight * table[i] for i, (weight, _) in enumerate(title.parts))
+        ranking = questions.ranked(pd.DataFrame({
+            "Team": table.index, "Value": value.to_numpy(), "Parts": list(map(tuple, table.to_numpy())),
+            "Matches": matches.reindex(table.index).to_numpy()}))
         # "The most" of nothing is no title
-        for team in ranking.loc[(ranking["Rank"] == 1) & (ranking["Value"] > 0), "Team"]:
-            held.setdefault(team, []).append(title.name)
+        found[title.name] = ranking[(ranking["Rank"] == 1) & (ranking["Value"] > 0)].drop(columns="Rank").reset_index(drop=True)
+    return found
+
+
+def holders(view: pd.DataFrame) -> dict[str, list[str]]:
+    """The names of the titles of every club that holds at least one, in the order of TITLES."""
+    held: dict[str, list[str]] = {}
+    for name, first in leaders(view).items():
+        for team in first["Team"]:
+            held.setdefault(team, []).append(name)
     return held

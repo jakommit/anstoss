@@ -175,6 +175,20 @@ img[src$="#invert"] { filter: invert(1); }
 .titles .badge:hover .tip, .titles .badge:focus .tip { visibility: visible; opacity: 1; }
 .titles .badge:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
+/* All titles of a league: icon, name and description, then the holders with their value */
+.title-row { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 0 16px;
+  padding: 14px 0; border-top: 1px solid var(--grid); }
+.title-row:first-child { border-top: none; }
+.title-row .icon { font-size: 1.6rem; line-height: 1; text-align: center; }
+.title-row .name { font-weight: 600; line-height: 1.25; }
+.title-row .note, .title-row .none, .title-row small { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
+.title-row .holders { display: flex; flex-direction: column; gap: 6px; }
+.title-row .holder { display: flex; align-items: center; gap: 10px; padding: 4px 8px; margin: 0 -8px; border-radius: 9px;
+  color: inherit; text-decoration: none; }
+.title-row .holder span { flex: 1; min-width: 0; font-weight: 600; line-height: 1.25; }
+.title-row .holder small { display: block; font-weight: 400; }
+.title-row .holder b { font: 600 1.3rem/1 Barlow Condensed, sans-serif; white-space: nowrap; }
+
 /* Tables */
 .table-card { padding: 8px 20px; }
 .data-table { width: 100%; border-collapse: collapse; }
@@ -302,6 +316,8 @@ a.duel:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .places .cell { height: 24px; border-radius: 3px; }
   .places .head { font-size: .7rem; }
   .places .head:nth-child(even) { visibility: hidden; }
+  .title-row { grid-template-columns: 1.8rem minmax(0, 1fr); gap: 8px 12px; }
+  .title-row .holders { grid-column: 2; }
   /* The description spans the row of badges, so that it stays on the screen */
   .titles { position: relative; }
   .titles .badge { position: static; }
@@ -331,12 +347,12 @@ EXAMPLES = {
 }
 # Names of the tabs, see i18n.py for the hints after "|"
 CLUB_TABS = ["Übersicht", "Heim & auswärts", "Gegner|tab", "Spielverlauf", "DNA", "Rekorde", "Prognose", "Baukasten"]
-LEAGUE_TABS = ["Tabelle", "Prognose", "Rekorde", "Heimvorteil", "Entwicklung", "Ligavergleich"]
+LEAGUE_TABS = ["Tabelle", "Prognose", "Rekorde", "Titel", "Heimvorteil", "Entwicklung", "Ligavergleich"]
 VIEWS = ["Fragen", "Verein", "Liga"]
 RANKING_BARS, RANKING_ROWS = 15, 100  # in the chart and in the table
 TABS = {"tab": CLUB_TABS, "page": LEAGUE_TABS}  # session state and URL parameter
 # Other widgets whose options are translated
-TRANSLATED_KEYS = ["view", "table", "trend", "compare", "fixture_venue", *QUERY_KEYS.values()]
+TRANSLATED_KEYS = ["view", "table", "trend", "compare", "fixture_venue", "title_min", *QUERY_KEYS.values()]
 
 
 @st.cache_data(ttl="6h", show_spinner=tr("Lade Spieldaten …"))
@@ -396,9 +412,21 @@ def load_forecast(code, matches, version):
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
+def load_title_view(code, team_view, tables, version):
+    return titles.prepare(team_view, tables, LEAGUES[code])
+
+
+@st.cache_data(ttl="6h", show_spinner=False)
 def load_titles(code, team_view, tables, version):
-    """Names of the titles of every club of a league that holds one."""
-    return titles.holders(titles.prepare(team_view, tables, LEAGUES[code]))
+    """Names of the titles of every club of a league that holds one, over all seasons."""
+    return titles.holders(load_title_view(code, team_view, tables, version))
+
+
+@st.cache_data(ttl="6h", show_spinner=False)
+def load_title_leaders(code, team_view, tables, first, last, min_matches, version):
+    """The holders of every title in the seasons from `first` to `last` (start years)."""
+    view = load_title_view(code, team_view, tables, version)
+    return titles.leaders(view[view["SeasonStart"].between(first, last)], min_matches)
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
@@ -1617,6 +1645,51 @@ def league_records_tab(league, team_view, tables):
         st.caption(tr("Siege, die nach den Wettquoten vor dem Spiel am unwahrscheinlichsten waren."))
 
 
+def title_value(title, parts):
+    """The value of a title holder, part by part, e.g. "38 %" or "2,10 − 0,85"."""
+    texts = [number(value * 100, 1) + tr(" %") if rate.percent else number(value, 2)
+             for value, (_, rate) in zip(parts, title.parts)]
+    return "".join((" − " if weight < 0 else " + ") + text if i else text
+                   for i, (text, (weight, _)) in enumerate(zip(texts, title.parts)))
+
+
+def club_link(league, team):
+    """Address of a club's page in the club view."""
+    return "?" + urlencode({"lang": i18n.language(), "league": league.code, "club": team})
+
+
+def league_titles_tab(league, team_view, tables, seasons):
+    """Every title with the clubs that hold it in the chosen seasons."""
+    everywhere = {"bind": "query-params", "persist_state": "session"}
+    left, right = st.columns([3, 1], gap="medium")
+    with left:
+        period = st.select_slider(tr("Zeitraum"), seasons, value=(seasons[0], seasons[-1]), key="title_period", **everywhere)
+    with right:
+        minimum = st.selectbox(tr("Mindestens"), questions.MIN_MATCHES, index=questions.MIN_MATCHES.index(titles.MIN_MATCHES),
+                               key="title_min", format_func=matches_count, filter_mode=None, **everywhere)
+    first, last = (int(season[:4]) for season in period)
+    found = load_title_leaders(league.code, team_view, tables, first, last, minimum, VERSION)
+
+    rows = ""
+    for title in titles.TITLES:
+        leaders = found[title.name]
+        if leaders.empty:
+            holders = f'<div class="none">{escape(tr("Kein Verein mit genug Spielen"))}</div>'
+        else:
+            holders = "".join(
+                f'<a class="holder duel" href="{escape(club_link(league, r.Team))}">{crest(r.Team, 28)}'
+                f'<span>{escape(team_name(r.Team))}<small>{escape(matches_count(int(r.Matches)))}</small></span>'
+                f'<b>{escape(title_value(title, r.Parts))}</b></a>' for r in leaders.itertuples())
+        rows += (f'<div class="title-row"><div class="icon" aria-hidden="true">{title.icon}</div>'
+                 f'<div><div class="name">{escape(tr(title.name))}</div><div class="note">{escape(tr(title.description))}</div></div>'
+                 f'<div class="holders">{holders}</div></div>')
+    st.html(f'<div class="title-list" style="padding:4px 20px;{CARD}">{rows}</div>')
+    st.caption(tr("Platz 1 unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet. Ein Verein braucht "
+                  "die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen in beiden. "
+                  "Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.",
+                  n=matches_count(titles.MIN_MATCHES)))
+
+
 def trends_tab(league, matches):
     """How the league has changed since the first season."""
     with st.container(width=320):
@@ -2081,6 +2154,7 @@ def main():
             lambda: standings_tab(league, matches, team_view, tables, seasons),
             lambda: season_forecast_tab(league, matches, tables),
             lambda: league_records_tab(league, team_view, tables),
+            lambda: league_titles_tab(league, team_view, tables, seasons),
             lambda: league_home_advantage_tab(league, matches),
             lambda: trends_tab(league, matches),
             lambda: comparison_tab(league),

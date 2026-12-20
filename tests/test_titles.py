@@ -59,3 +59,10 @@ def test_giant_killers_are_not_strong_themselves(monkeypatch):
     assert view.loc[view["Team"] == "A", "OwnThird"].eq("top").all()
     held = titles.holders(view)
     assert "Riesentöter" in held["C"] and "Riesentöter" not in held.get("A", [])
+
+
+def test_leaders_carry_the_value_of_every_part():
+    view = prepared(season([("A", "B", 2, 0), ("A", "C", 2, 0), ("B", "C", 1, 0), ("C", "B", 0, 1), ("B", "A", 1, 1)]))
+    first = titles.leaders(view, min_matches=1)["Heimmacht"]
+    assert list(first["Team"]) == ["A"] and first["Parts"][0] == (3.0, 1.0) and first["Value"][0] == 2.0
+    assert titles.leaders(view, min_matches=50)["Heimmacht"].empty

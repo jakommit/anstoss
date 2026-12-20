@@ -376,7 +376,7 @@ VIEWS = ["Fragen", "Verein", "Liga"]
 RANKING_BARS, RANKING_ROWS = 15, 100  # in the chart and in the table
 TABS = {"tab": CLUB_TABS, "page": LEAGUE_TABS}  # session state and URL parameter
 # Other widgets whose options are translated
-TRANSLATED_KEYS = ["view", "table", "trend", "compare", "fixture_venue", "title_min", *QUERY_KEYS.values()]
+TRANSLATED_KEYS = ["view", "table", "trend", "compare", "fixture_venue", "title_min", "club_title_min", *QUERY_KEYS.values()]
 
 
 @st.cache_data(ttl="6h", show_spinner=tr("Lade Spieldaten …"))
@@ -441,10 +441,10 @@ def load_title_view(code, team_view, tables, version):
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
-def load_title_holders(code, team_view, tables, first, last, version):
+def load_title_holders(code, team_view, tables, first, last, min_matches, version):
     """The clubs in first place of every title in the seasons from `first` to `last` (start years)."""
     view = load_title_view(code, team_view, tables, version)
-    found = titles.rankings(view[view["SeasonStart"].between(first, last)])
+    found = titles.rankings(view[view["SeasonStart"].between(first, last)], min_matches)
     return {name: ranking[ranking["Rank"] == 1] for name, ranking in found.items()}
 
 
@@ -605,12 +605,15 @@ def club_titles(league, team_view, tables, team, seasons):
     """The titles the club holds in the chosen seasons, as tiles: up to three side by side, more as a slide show."""
     with st.container(key="section_titles", horizontal=True, vertical_alignment="center"):
         st.subheader(tr("Titel"))
-        with st.popover(tr("Zeitraum"), icon=":material/tune:", type="tertiary", width="content"):
+        with st.popover(tr("Einstellungen"), icon=":material/tune:", type="tertiary", width="content"):
             period = st.select_slider(tr("Zeitraum"), seasons, value=(seasons[0], seasons[-1]), key="club_title_period",
                                       bind="query-params", persist_state="session", width=360)
+            minimum = st.selectbox(tr("Mindestens"), questions.MIN_MATCHES, index=questions.MIN_MATCHES.index(titles.MIN_MATCHES),
+                                   key="club_title_min", format_func=matches_count, filter_mode=None,
+                                   bind="query-params", persist_state="session", width=360)
     first, last = (int(season[:4]) for season in period)
     held = [(titles.BY_NAME[name], holders[holders["Team"] == team].iloc[0])
-            for name, holders in load_title_holders(league.code, team_view, tables, first, last, VERSION).items()
+            for name, holders in load_title_holders(league.code, team_view, tables, first, last, minimum, VERSION).items()
             if (holders["Team"] == team).any()]
     span = period[0] if period[0] == period[-1] else tr("{start} bis {end}", start=period[0], end=period[-1])
     if not held:
@@ -625,7 +628,7 @@ def club_titles(league, team_view, tables, team, seasons):
         st.html(f'<div class="title-carousel"><div class="track">{tiles}</div><div class="arrows">{arrows}</div></div>'
                 f"<script>{CAROUSEL_JS}</script>", unsafe_allow_javascript=True)
     st.caption(tr("Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.",
-                  period=span, matches=titles.MIN_MATCHES))
+                  period=span, matches=minimum))
 
 
 def club_title_tile(league, title, row):

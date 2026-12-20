@@ -640,5 +640,6 @@
   "Zurück": "Indietro",
   "Weiter": "Avanti",
   "Keine Titel in {period}.": "Nessun titolo in {period}.",
-  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1º tra tutte le squadre del campionato in {period}, con almeno {matches} partite valide."
+  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1º tra tutte le squadre del campionato in {period}, con almeno {matches} partite valide.",
+  "Einstellungen": "Impostazioni"
 }

@@ -640,5 +640,6 @@
   "Zurück": "Anterior",
   "Weiter": "Seguinte",
   "Keine Titel in {period}.": "Nenhum título em {period}.",
-  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1.º entre todos os clubes da liga em {period}, com pelo menos {matches} jogos que contam."
+  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1.º entre todos os clubes da liga em {period}, com pelo menos {matches} jogos que contam.",
+  "Einstellungen": "Definições"
 }

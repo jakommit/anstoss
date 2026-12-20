@@ -640,5 +640,6 @@
   "Zurück": "Précédent",
   "Weiter": "Suivant",
   "Keine Titel in {period}.": "Aucun titre sur {period}.",
-  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1er parmi tous les clubs du championnat sur {period}, avec au moins {matches} matchs pris en compte."
+  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1er parmi tous les clubs du championnat sur {period}, avec au moins {matches} matchs pris en compte.",
+  "Einstellungen": "Réglages"
 }

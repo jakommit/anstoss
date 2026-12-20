@@ -1695,9 +1695,12 @@ def league_titles_tab(league, team_view, tables, seasons):
         if podium.empty:
             places = f'<div class="none">{escape(tr("Kein Verein mit genug Spielen"))}</div>'
         else:
-            places = '<div class="podium">' + "".join(
-                podium_place(league, title, podium.iloc[i] if i < len(podium) else None, slot)
-                for i, slot in ((1, "second"), (0, "first"), (2, "third"))) + "</div>"
+            slots = [(podium.iloc[i] if i < len(podium) else None, slot) for i, slot in ((1, "second"), (0, "first"), (2, "third"))]
+            # First places are wider, all of them alike when several share it
+            widths = " ".join("1.15fr" if row is not None and row.Rank == 1 or row is None and slot == "first" else "1fr"
+                              for row, slot in slots)
+            places = (f'<div class="podium" style="grid-template-columns:{widths}">'
+                      + "".join(podium_place(league, title, row, slot) for row, slot in slots) + "</div>")
         tiles += (f'<div class="title-tile" style="{CARD}"><div class="head"><div class="name">{escape(tr(title.name))}</div>'
                   f'<div class="note">{escape(tr(title.description))}</div></div>{places}</div>')
     st.html(f'<div class="title-tiles">{tiles}</div>')

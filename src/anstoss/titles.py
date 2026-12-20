@@ -71,7 +71,8 @@ def _margin(v):
 
 
 def _third(name: str) -> Column:
-    return lambda v: v["OpponentThird"] == name
+    """Matches against a club from that third of the table, while the club itself finished elsewhere."""
+    return lambda v: (v["OpponentThird"] == name) & (v["OwnThird"] != name)
 
 
 def _half_time(state: str) -> Column:
@@ -88,19 +89,20 @@ TITLES = [
     _title("Serienkiller", "✂️", f"Die meisten Siege gegen Vereine, die vorher mindestens {RUN} Spiele in Folge gewonnen hatten",
            _share(lambda v: v["OpponentWinRun"] >= RUN, _won)),
     _title("Robin Hood", "🏹", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
-           "zusammen mit den meisten Siegen gegen Vereine aus dem oberen Tabellendrittel",
+           "zusammen mit den meisten Siegen gegen Vereine aus dem oberen, jeweils wenn man selbst nicht in diesem Drittel stand",
            _share(_third("bottom"), _lost), _share(_third("top"), _won)),
     _title("Wohltäter", "🎁", "Die meisten Niederlagen gegen Mannschaften auf Abstiegs- und Relegationsplätzen",
            _share(lambda v: v["OpponentRelegated"], _lost)),
     _title("Riesentöter", "🪨", "Die meisten Siege gegen Vereine aus dem oberen Tabellendrittel, "
            "wenn man selbst nicht im oberen Drittel stand",
-           _share(lambda v: _third("top")(v) & (v["OwnThird"] != "top"), _won)),
+           _share(_third("top"), _won)),
     _title("Angsthase", "🐇", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
            "wenn man selbst nicht im unteren Drittel stand",
-           _share(lambda v: _third("bottom")(v) & (v["OwnThird"] != "bottom"), _lost)),
+           _share(_third("bottom"), _lost)),
     _title("Spielverderber", "🧨", "Die meisten Siege gegen den Meister der Saison",
            _share(lambda v: v["OpponentPos"] == 1, _won)),
-    _title("Kellerkönig", "🔦", "Die meisten Punkte gegen das untere Tabellendrittel bei den wenigsten gegen das obere",
+    _title("Kellerkönig", "🔦", "Die meisten Punkte gegen das untere Tabellendrittel bei den wenigsten gegen das obere, "
+           "jeweils wenn man selbst nicht in diesem Drittel stand",
            _points(_third("bottom")), (-1.0, _points(_third("top")))),
     _title("Pokalschreck", "👻", f"Die meisten Siege als klarer Außenseiter (Siegquote über {LONG_SHOT:g})",
            _share(lambda v: v["WinOdds"] > LONG_SHOT, _won)),

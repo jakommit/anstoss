@@ -621,7 +621,7 @@ def club_titles(league, team_view, tables, team, seasons):
     Up to three tiles side by side, more as a slide show.
     """
     with st.container(key="section_titles", horizontal=True, vertical_alignment="center"):
-        st.subheader(tr("Titel"))
+        st.subheader(tr("Auszeichnungen"))
         with st.popover(tr("Einstellungen"), icon=":material/tune:", type="tertiary", width="content"):
             period = st.select_slider(tr("Zeitraum"), seasons, value=(seasons[0], seasons[-1]), key="club_title_period",
                                       bind="query-params", persist_state="session", width=360)
@@ -635,7 +635,7 @@ def club_titles(league, team_view, tables, team, seasons):
     held.sort(key=lambda entry: entry[1].Rank)  # stable, so titles with the same medal keep their order
     span = period[0] if period[0] == period[-1] else tr("{start} bis {end}", start=period[0], end=period[-1])
     if not held:
-        st.caption(tr("Keine Titel in {period}.", period=span))
+        st.caption(tr("Keine Auszeichnungen in {period}.", period=span))
         return
     tiles = "".join(club_title_tile(league, title, row) for title, row in held)
     if len(held) <= 3:

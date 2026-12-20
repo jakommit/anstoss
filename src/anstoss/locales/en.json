@@ -639,7 +639,8 @@
   "Mindestens": "At least",
   "Zurück": "Back",
   "Weiter": "Next",
-  "Keine Titel in {period}.": "No titles in {period}.",
+  "Keine Auszeichnungen in {period}.": "No awards in {period}.",
   "Einstellungen": "Settings",
-  "Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "Gold, silver and bronze stand for 1st to 3rd among all clubs of the league in {period}, with at least {matches} matches that count."
+  "Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "Gold, silver and bronze stand for 1st to 3rd among all clubs of the league in {period}, with at least {matches} matches that count.",
+  "Auszeichnungen": "Awards"
 }

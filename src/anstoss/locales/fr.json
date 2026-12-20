@@ -639,7 +639,8 @@
   "Mindestens": "Au moins",
   "Zurück": "Précédent",
   "Weiter": "Suivant",
-  "Keine Titel in {period}.": "Aucun titre sur {period}.",
+  "Keine Auszeichnungen in {period}.": "Aucune distinction sur {period}.",
   "Einstellungen": "Réglages",
-  "Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "L'or, l'argent et le bronze désignent les places 1 à 3 parmi tous les clubs du championnat sur {period}, avec au moins {matches} matchs pris en compte."
+  "Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "L'or, l'argent et le bronze désignent les places 1 à 3 parmi tous les clubs du championnat sur {period}, avec au moins {matches} matchs pris en compte.",
+  "Auszeichnungen": "Distinctions"
 }

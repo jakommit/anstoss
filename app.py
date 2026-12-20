@@ -178,25 +178,25 @@ img[src$="#invert"] { filter: invert(1); }
 /* All titles of a league: one tile per title with the first three on a podium, second left and third right */
 .title-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .title-tile { display: flex; flex-direction: column; gap: 18px; padding: 18px 20px 0; overflow: hidden; }
-.title-tile .head { display: flex; gap: 12px; align-items: flex-start; }
-.title-tile .head .icon { font-size: 1.7rem; line-height: 1.1; }
-.title-tile .name { font-weight: 600; font-size: 1.05rem; line-height: 1.25; }
+.title-tile .head { text-align: center; }
+.title-tile .name { margin-bottom: 4px; font: 600 1.35rem/1.2 Poppins, sans-serif; }
 .title-tile .note, .title-tile .none { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
-.title-tile .none { margin: auto 0 0; padding: 0 0 20px; }
+.title-tile .none { margin: auto 0 0; padding: 0 0 20px; text-align: center; }
 .podium { margin-top: auto; display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; }
 .podium .place { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding-top: 4px;
   border-radius: 9px 9px 0 0; text-align: center; }
 .podium .club { width: 100%; font-weight: 600; font-size: .85rem; line-height: 1.2; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .podium .value { font: 600 1.05rem/1.1 Barlow Condensed, sans-serif; white-space: nowrap; }
-.podium .first .value { font-size: 1.35rem; }
+.podium .rank1 .value { font-size: 1.35rem; }
 .podium small { font-size: .75rem; color: var(--text-secondary); }
 .podium .step { align-self: stretch; margin-top: 6px; display: flex; justify-content: center; padding-top: 6px;
   border-radius: 8px 8px 0 0; background: var(--control); font: 600 1.1rem/1 Barlow Condensed, sans-serif;
   color: var(--text-secondary); }
-.podium .first .step { height: 64px; font-size: 1.5rem; color: var(--text); }
-.podium .second .step { height: 44px; }
-.podium .third .step { height: 30px; }
+/* The height follows the rank, so that equal places stand on equal steps */
+.podium .rank1 .step { height: 64px; font-size: 1.5rem; color: var(--text); }
+.podium .rank2 .step { height: 44px; }
+.podium .rank3 .step { height: 30px; }
 
 /* Tables */
 .table-card { padding: 8px 20px; }
@@ -1687,12 +1687,11 @@ def league_titles_tab(league, team_view, tables, seasons):
             places = '<div class="podium">' + "".join(
                 podium_place(league, title, podium.iloc[i] if i < len(podium) else None, slot)
                 for i, slot in ((1, "second"), (0, "first"), (2, "third"))) + "</div>"
-        tiles += (f'<div class="title-tile" style="{CARD}"><div class="head"><span class="icon" aria-hidden="true">{title.icon}</span>'
-                  f'<div><div class="name">{escape(tr(title.name))}</div><div class="note">{escape(tr(title.description))}</div></div></div>'
-                  f'{places}</div>')
+        tiles += (f'<div class="title-tile" style="{CARD}"><div class="head"><div class="name">{escape(tr(title.name))}</div>'
+                  f'<div class="note">{escape(tr(title.description))}</div></div>{places}</div>')
     st.html(f'<div class="title-tiles">{tiles}</div>')
     st.caption(tr("Die ersten drei unter allen Vereinen der Liga im gewählten Zeitraum, je Spiel gerechnet; den Titel trägt "
-                  "Platz 1. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen "
+                  "Platz 1. Bei gleichem Wert liegt vorn, bei wem es öfter vorkam. Ein Verein braucht die gewählte Zahl an Spielen, die für den Titel zählen; bei Titeln aus zwei Teilen "
                   "in beiden. Anteile stehen in Prozent, alles andere je Spiel. In der Vereinsansicht zählen alle Saisons und {n}.",
                   n=matches_count(titles.MIN_MATCHES)))
 
@@ -1700,9 +1699,10 @@ def league_titles_tab(league, team_view, tables, seasons):
 def podium_place(league, title, row, slot):
     """One place on the podium of a title: crest, name, value and the step with the rank. Empty without a club."""
     if row is None:
-        return f'<div class="place {slot}"><div class="step"></div></div>'
-    size = 64 if slot == "first" else 40
-    return (f'<a class="place duel {slot}" href="{escape(club_link(league, row.Team))}" '
+        rank = {"first": 1, "second": 2, "third": 3}[slot]
+        return f'<div class="place {slot} rank{rank}"><div class="step"></div></div>'
+    size = 64 if row.Rank == 1 else 40
+    return (f'<a class="place duel {slot} rank{min(int(row.Rank), 3)}" href="{escape(club_link(league, row.Team))}" '
             f'title="{escape(team_name(row.Team))}: {escape(matches_count(int(row.Matches)))}">{crest(row.Team, size)}'
             f'<div class="club">{escape(team_name(row.Team))}</div>'
             f'<div class="value">{escape(title_value(title, row.Parts))}</div>'

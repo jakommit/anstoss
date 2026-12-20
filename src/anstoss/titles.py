@@ -1,8 +1,9 @@
 """Titles of honour (and of mockery) for the clubs of a league, shown as badges in the club view.
 
 A title goes to the club in first place of its ranking, as in a question (see questions.py): the value is a rate per
-match, a club needs MIN_MATCHES matches that count, and clubs with equal values share the first place, so a title can
-have several holders, but only with a value above 0. All seasons of the league count. Some titles combine two rates, e.g. losses against weak
+match, a club needs MIN_MATCHES matches that count, and among equal values the club where the thing happened more
+often comes first. Only clubs equal in both share the first place, so a title can have several holders, but only with
+a value above 0. All seasons of the league count. Some titles combine two rates, e.g. losses against weak
 opponents plus wins against strong ones.
 
 Opponents are placed by their final position in the season of the match, as everywhere in the app (README).
@@ -190,16 +191,27 @@ def prepare(team_view: pd.DataFrame, tables: pd.DataFrame, league: League) -> pd
     return view.assign(OwnThird=third, OpponentPos=position, OpponentRelegated=position >= relegation, FirstHalf=number < size - 1, **runs)
 
 
-def rankings(view: pd.DataFrame, min_matches: int | None = None) -> dict[str, pd.DataFrame]:
-    """For every title the ranking of the clubs: Rank, Team, Value, Parts (the value of every part) and Matches.
+def _ranked(table: pd.DataFrame) -> pd.DataFrame:
+    """Sorted by value, then by hits, with a column Rank in front that only equal values and hits share."""
+    table = table.assign(Exact=table["Value"].round(9)).sort_values(["Exact", "Hits"], ascending=False, kind="stable")
+    table = table.reset_index(drop=True)
+    first = ~table.duplicated(["Exact", "Hits"])
+    rank = pd.Series(range(1, len(table) + 1), index=table.index).where(first).ffill()
+    return table.drop(columns="Exact").assign(Rank=rank.astype(int))[["Rank", *table.columns.drop("Exact")]]
 
-    Matches are those that count, summed over the parts. Clubs with a value of 0 or less are left out, since
-    "the most" of nothing is no title; a title without a holder has an empty frame.
+
+def rankings(view: pd.DataFrame, min_matches: int | None = None) -> dict[str, pd.DataFrame]:
+    """For every title the ranking of the clubs: Rank, Team, Value, Parts (the value of every part), Hits and Matches.
+
+    Hits are how often the thing happened (the weighted sum of the parts before dividing), Matches the matches that
+    count, summed over the parts. Among equal values the club with more hits comes first; only clubs equal in both
+    share a rank. Clubs with a value of 0 or less are left out, since "the most" of nothing is no title; a title
+    without a holder has an empty frame.
     """
     min_matches = MIN_MATCHES if min_matches is None else min_matches
     found = {}
     for title in TITLES:
-        parts, matches = [], None
+        parts, hits, matches = [], 0.0, None
         for weight, rate in title.parts:
             rows = pd.DataFrame({"Team": view["Team"], "Value": rate.value(view).astype(float)})
             rows["Per"] = rate.per(view).astype(float) if rate.per else 1.0
@@ -207,13 +219,14 @@ def rankings(view: pd.DataFrame, min_matches: int | None = None) -> dict[str, pd
             groups = rows.groupby("Team").agg(Sum=("Value", "sum"), Per=("Per", "sum"), Matches=("Value", "size"))
             groups = groups[(groups["Matches"] >= min_matches) & (groups["Per"] > 0)]
             parts.append(groups["Sum"] / groups["Per"])
+            hits = weight * groups["Sum"] + hits if isinstance(hits, float) else hits.add(weight * groups["Sum"]).dropna()
             matches = groups["Matches"] if matches is None else matches.add(groups["Matches"]).dropna()
         table = pd.concat(parts, axis=1, join="inner")
         value = sum(weight * table[i] for i, (weight, _) in enumerate(title.parts))
-        ranking = questions.ranked(pd.DataFrame({
+        ranking = pd.DataFrame({
             "Team": table.index, "Value": value.to_numpy(), "Parts": list(map(tuple, table.to_numpy())),
-            "Matches": matches.reindex(table.index).to_numpy()}))
-        found[title.name] = ranking[ranking["Value"] > 0].reset_index(drop=True)
+            "Hits": hits.reindex(table.index).to_numpy(), "Matches": matches.reindex(table.index).to_numpy()})
+        found[title.name] = _ranked(ranking[ranking["Value"] > 0])
     return found
 
 

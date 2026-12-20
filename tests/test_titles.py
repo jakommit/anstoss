@@ -67,3 +67,11 @@ def test_rankings_carry_the_value_of_every_part():
     assert ranking["Team"][0] == "A" and ranking["Parts"][0] == (3.0, 1.0) and ranking["Value"][0] == 2.0
     assert (ranking["Value"] > 0).all() and list(ranking["Rank"]) == sorted(ranking["Rank"])
     assert titles.rankings(view, min_matches=50)["Heimmacht"].empty
+
+
+def test_equal_shares_go_to_the_club_with_more_hits():
+    # A and B both drew half of their matches, but B played twice as many
+    view = prepared(season([("A", "C", 1, 1), ("A", "C", 2, 0), ("B", "D", 0, 0), ("B", "D", 1, 1), ("D", "B", 1, 0), ("B", "D", 3, 0)]))
+    ranking = titles.rankings(view, min_matches=1)["Remis-König"].set_index("Team")
+    assert ranking.loc["A", "Value"] == ranking.loc["B", "Value"] == 0.5
+    assert ranking.loc["B", "Rank"] < ranking.loc["A", "Rank"]

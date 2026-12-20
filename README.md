@@ -155,7 +155,8 @@ reports/figures/   exported charts (club charts carry the team name in the file 
   or parameter breaks links that were saved before. The values are the labels shown, so the language is part of the URL
   too (`lang`); links without it are from before and open in German.
 - **Titles** (`titles.py`) follow the ranking of the questions: a rate per match over all seasons of the league, at
-  least `MIN_MATCHES` matches that count, and whoever is first holds the title, several clubs if they are equal. A value
+  least `MIN_MATCHES` matches that count, and whoever is first holds the title. Among equal values the club where the
+  thing happened more often comes first; only clubs equal in both share a place. A value
   of 0 is no title. Titles that weigh two things (e.g. Robin Hood) add or subtract the two rates. Each title has an
   emoji as its icon; the badge shows its description on hover or tap. The badges always count all seasons and
   `MIN_MATCHES`; the league tab "Titel" shows the first three of every title on a podium, for a chosen period and minimum.

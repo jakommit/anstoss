@@ -195,11 +195,19 @@ img[src$="#invert"] { filter: invert(1); }
   border-radius: 8px 8px 0 0; background: var(--control); font: 600 1.1rem/1 Barlow Condensed, sans-serif;
   color: var(--text-secondary); }
 /* Height and colour follow the rank, so that equal places stand on equal steps: pale gold, silver and bronze */
-.podium .rank1 .step { --medal: #d4af37; height: 64px; font-size: 1.5rem; }
-.podium .rank2 .step { --medal: #a8a9ad; height: 44px; }
-.podium .rank3 .step { --medal: #cd7f32; height: 30px; }
+.podium .rank1 { --medal: #d4af37; }
+.podium .rank2 { --medal: #a8a9ad; }
+.podium .rank3 { --medal: #cd7f32; }
+.podium .rank1 .step { height: 64px; font-size: 1.5rem; }
+.podium .rank2 .step { height: 44px; }
+.podium .rank3 .step { height: 30px; }
 .podium a.place .step { background: color-mix(in srgb, var(--medal) 35%, var(--card));
-  color: color-mix(in srgb, var(--medal) 55%, var(--text)); }
+  color: color-mix(in srgb, var(--medal) 55%, var(--text)); transition: background .12s; }
+/* On hover the place lights up in its medal colour instead of the grey of other links */
+@media (hover: hover) {
+  .podium a.place:hover { background: color-mix(in srgb, var(--medal) 16%, var(--card)) !important; }
+  .podium a.place:hover .step { background: color-mix(in srgb, var(--medal) 60%, var(--card)); }
+}
 
 /* Tables */
 .table-card { padding: 8px 20px; }

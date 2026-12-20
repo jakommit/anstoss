@@ -176,27 +176,30 @@ img[src$="#invert"] { filter: invert(1); }
 .titles .badge:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* All titles of a league: one tile per title with the first three on a podium, second left and third right */
-.title-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-.title-tile { display: flex; flex-direction: column; gap: 18px; padding: 18px 20px 0; overflow: hidden; }
+.title-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px; }
+.title-tile { display: flex; flex-direction: column; gap: 28px; padding: 28px 28px 0; overflow: hidden; }
 .title-tile .head { text-align: center; }
-.title-tile .name { margin-bottom: 4px; font: 600 1.35rem/1.2 Poppins, sans-serif; }
+.title-tile .head { padding: 0 8px; }
+.title-tile .name { margin-bottom: 8px; font: 600 1.35rem/1.2 Poppins, sans-serif; }
 .title-tile .note, .title-tile .none { font-size: .85rem; line-height: 1.3; color: var(--text-secondary); }
-.title-tile .none { margin: auto 0 0; padding: 0 0 20px; text-align: center; }
-.podium { margin-top: auto; display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; }
-.podium .place { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding-top: 4px;
+.title-tile .none { margin: auto 0 0; padding: 0 0 28px; text-align: center; }
+.podium { margin-top: auto; display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 12px; }
+.podium .place { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding-top: 4px;
   border-radius: 9px 9px 0 0; text-align: center; }
 .podium .club { width: 100%; font-weight: 600; font-size: .85rem; line-height: 1.2; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .podium .value { font: 600 1.05rem/1.1 Barlow Condensed, sans-serif; white-space: nowrap; }
 .podium .rank1 .value { font-size: 1.35rem; }
 .podium small { font-size: .75rem; color: var(--text-secondary); }
-.podium .step { align-self: stretch; margin-top: 6px; display: flex; justify-content: center; padding-top: 6px;
+.podium .step { align-self: stretch; margin-top: 10px; display: flex; justify-content: center; padding-top: 6px;
   border-radius: 8px 8px 0 0; background: var(--control); font: 600 1.1rem/1 Barlow Condensed, sans-serif;
   color: var(--text-secondary); }
-/* The height follows the rank, so that equal places stand on equal steps */
-.podium .rank1 .step { height: 64px; font-size: 1.5rem; color: var(--text); }
-.podium .rank2 .step { height: 44px; }
-.podium .rank3 .step { height: 30px; }
+/* Height and colour follow the rank, so that equal places stand on equal steps: pale gold, silver and bronze */
+.podium .rank1 .step { --medal: #d4af37; height: 64px; font-size: 1.5rem; }
+.podium .rank2 .step { --medal: #a8a9ad; height: 44px; }
+.podium .rank3 .step { --medal: #cd7f32; height: 30px; }
+.podium a.place .step { background: color-mix(in srgb, var(--medal) 35%, var(--card));
+  color: color-mix(in srgb, var(--medal) 55%, var(--text)); }
 
 /* Tables */
 .table-card { padding: 8px 20px; }

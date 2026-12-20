@@ -179,10 +179,13 @@ img[src$="#invert"] { filter: invert(1); }
 .medal-tile.rank1 { --medal: #d4af37; }
 .medal-tile.rank2 { --medal: #a8a9ad; }
 .medal-tile.rank3 { --medal: #cd7f32; }
-.medal-tile .icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
-  background: color-mix(in srgb, var(--medal) 22%, var(--card)); color: color-mix(in srgb, var(--medal) 75%, var(--text)); }
+/* The icon of a title: neutral in the league view, in the colour of the medal in the club view */
+.title-tile .icon { display: grid; place-items: center; flex: none; width: 56px; height: 56px; margin: 0 auto 14px;
+  border-radius: 50%; background: var(--control); color: var(--text-secondary); }
+.medal-tile .icon { margin: 0; background: color-mix(in srgb, var(--medal) 22%, var(--card));
+  color: color-mix(in srgb, var(--medal) 75%, var(--text)); }
 /* The icon is a mask filled with the colour, so that it follows the medal and the theme */
-.medal-tile .icon i { width: 28px; height: 28px; background: currentColor;
+.title-tile .icon i { width: 28px; height: 28px; background: currentColor;
   -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
 .medal-tile .result { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .medal-tile .result b { font: 600 2rem/1 Barlow Condensed, sans-serif; }
@@ -650,12 +653,16 @@ def club_titles(league, team_view, tables, team, seasons):
                   period=span, matches=minimum))
 
 
+def title_icon(title):
+    return f'<div class="icon" aria-hidden="true"><i style="--glyph:url({titles.icon_url(title.icon)})"></i></div>'
+
+
 def club_title_tile(league, title, row):
     """A tile for a title in which the club is among the first three: its icon in gold, silver or bronze, then name,
     description and value."""
     rank = int(row.Rank)
     return (f'<div class="title-tile medal-tile rank{rank}" style="{CARD}" title="{escape(tr("Platz {place}", place=place(rank)))}">'
-            f'<div class="icon" aria-hidden="true"><i style="--glyph:url({titles.icon_url(title.icon)})"></i></div>'
+            f'{title_icon(title)}'
             f'<div class="head"><div class="name">{escape(tr(title.name))}</div>'
             f'<div class="note">{escape(tr(title.description))}</div></div>'
             f'<div class="result"><b>{escape(title_value(title, row.Parts))}</b>'
@@ -1782,7 +1789,7 @@ def title_tile(league, title, podium):
                           for row, slot in slots)
         places = (f'<div class="podium" style="grid-template-columns:{widths}">'
                   + "".join(podium_place(league, title, row, slot) for row, slot in slots) + "</div>")
-    return (f'<div class="title-tile" style="{CARD}"><div class="head"><div class="name">{escape(tr(title.name))}</div>'
+    return (f'<div class="title-tile" style="{CARD}"><div class="head">{title_icon(title)}<div class="name">{escape(tr(title.name))}</div>'
             f'<div class="note">{escape(tr(title.description))}</div></div>{places}</div>')
 
 

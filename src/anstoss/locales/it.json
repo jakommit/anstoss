@@ -641,8 +641,5 @@
   "Weiter": "Avanti",
   "Keine Titel in {period}.": "Nessun titolo in {period}.",
   "Einstellungen": "Impostazioni",
-  "Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "Dal 1º al 3º tra tutte le squadre del campionato in {period}, con almeno {matches} partite valide.",
-  "Gold": "Oro",
-  "Silber": "Argento",
-  "Bronze": "Bronzo"
+  "Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "Oro, argento e bronzo indicano dal 1º al 3º posto tra tutte le squadre del campionato in {period}, con almeno {matches} partite valide."
 }

@@ -641,8 +641,5 @@
   "Weiter": "Siguiente",
   "Keine Titel in {period}.": "Ningún título en {period}.",
   "Einstellungen": "Ajustes",
-  "Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "Del 1.º al 3.º entre todos los clubes de la liga en {period}, con al menos {matches} partidos que cuentan.",
-  "Gold": "Oro",
-  "Silber": "Plata",
-  "Bronze": "Bronce"
+  "Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "Oro, plata y bronce indican del 1.º al 3.º entre todos los clubes de la liga en {period}, con al menos {matches} partidos que cuentan."
 }

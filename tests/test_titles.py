@@ -75,3 +75,8 @@ def test_equal_shares_go_to_the_club_with_more_hits():
     ranking = titles.rankings(view, min_matches=1)["Remis-König"].set_index("Team")
     assert ranking.loc["A", "Value"] == ranking.loc["B", "Value"] == 0.5
     assert ranking.loc["B", "Rank"] < ranking.loc["A", "Rank"]
+
+
+def test_every_title_has_its_own_icon():
+    assert len({title.icon for title in titles.TITLES}) == len(titles.TITLES)
+    assert all(titles.icon(title.icon).startswith("<svg") for title in titles.TITLES)

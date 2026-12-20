@@ -11,7 +11,7 @@ from anstoss import builder, clubs, dna, i18n, labels, leagues, questions, recor
 
 ROOT = Path(__file__).parent.parent
 CONSTANTS = ("CLUB_TABS", "LEAGUE_TABS", "FULL_TABLE", "EXAMPLES", "VIEWS")
-VALUE_CONSTANTS = ("SUBJECT_SENTENCES", "MEDALS")  # dictionaries in app.py whose values are translated  # names in app.py that are translated when shown
+VALUE_CONSTANTS = ("SUBJECT_SENTENCES",)  # dictionaries in app.py whose values are translated  # names in app.py that are translated when shown
 
 
 def strings(node):

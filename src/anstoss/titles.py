@@ -12,8 +12,11 @@ Names and descriptions are German and translated when they are shown.
 
 from __future__ import annotations
 
+import base64
+import functools
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
@@ -42,7 +45,7 @@ class Rate:
 @dataclass(frozen=True)
 class Title:
     name: str
-    icon: str
+    icon: str  # a Lucide icon in icons/, see icon()
     description: str
     parts: tuple[tuple[float, Rate], ...]  # weight and rate; the value of a club is the weighted sum
 
@@ -86,75 +89,88 @@ def _title(name: str, icon: str, description: str, *parts: Rate | tuple[float, R
 
 
 TITLES = [
-    _title("Aufbaugegner", "🩹", f"Die meisten Niederlagen gegen Vereine, die vorher mindestens {RUN} Spiele in Folge verloren hatten",
+    _title("Aufbaugegner", "bandage", f"Die meisten Niederlagen gegen Vereine, die vorher mindestens {RUN} Spiele in Folge verloren hatten",
            _share(lambda v: v["OpponentLossRun"] >= RUN, _lost)),
-    _title("Serienkiller", "✂️", f"Die meisten Siege gegen Vereine, die vorher mindestens {RUN} Spiele in Folge gewonnen hatten",
+    _title("Serienkiller", "scissors", f"Die meisten Siege gegen Vereine, die vorher mindestens {RUN} Spiele in Folge gewonnen hatten",
            _share(lambda v: v["OpponentWinRun"] >= RUN, _won)),
-    _title("Robin Hood", "🏹", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
+    _title("Robin Hood", "target", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
            "zusammen mit den meisten Siegen gegen Vereine aus dem oberen, jeweils wenn man selbst nicht in diesem Drittel stand",
            _share(_third("bottom"), _lost), _share(_third("top"), _won)),
-    _title("Wohltäter", "🎁", "Die meisten Niederlagen gegen Mannschaften auf Abstiegs- und Relegationsplätzen",
+    _title("Wohltäter", "gift", "Die meisten Niederlagen gegen Mannschaften auf Abstiegs- und Relegationsplätzen",
            _share(lambda v: v["OpponentRelegated"], _lost)),
-    _title("Riesentöter", "🪨", "Die meisten Siege gegen Vereine aus dem oberen Tabellendrittel, "
+    _title("Riesentöter", "sword", "Die meisten Siege gegen Vereine aus dem oberen Tabellendrittel, "
            "wenn man selbst nicht im oberen Drittel stand",
            _share(_third("top"), _won)),
-    _title("Angsthase", "🐇", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
+    _title("Angsthase", "rabbit", "Die meisten Niederlagen gegen Vereine aus dem unteren Tabellendrittel, "
            "wenn man selbst nicht im unteren Drittel stand",
            _share(_third("bottom"), _lost)),
-    _title("Spielverderber", "🧨", "Die meisten Siege gegen den Meister der Saison",
+    _title("Spielverderber", "bomb", "Die meisten Siege gegen den Meister der Saison",
            _share(lambda v: v["OpponentPos"] == 1, _won)),
-    _title("Kellerkönig", "🔦", "Die meisten Punkte gegen das untere Tabellendrittel bei den wenigsten gegen das obere, "
+    _title("Kellerkönig", "crown", "Die meisten Punkte gegen das untere Tabellendrittel bei den wenigsten gegen das obere, "
            "jeweils wenn man selbst nicht in diesem Drittel stand",
            _points(_third("bottom")), (-1.0, _points(_third("top")))),
-    _title("Pokalschreck", "👻", f"Die meisten Siege als klarer Außenseiter (Siegquote über {LONG_SHOT:g})",
+    _title("Pokalschreck", "ghost", f"Die meisten Siege als klarer Außenseiter (Siegquote über {LONG_SHOT:g})",
            _share(lambda v: v["WinOdds"] > LONG_SHOT, _won)),
-    _title("Wettschein-Killer", "💸", f"Die meisten Niederlagen als klarer Favorit (Siegquote unter {SAFE_BET_TEXT})",
+    _title("Wettschein-Killer", "ticket-x", f"Die meisten Niederlagen als klarer Favorit (Siegquote unter {SAFE_BET_TEXT})",
            _share(lambda v: v["WinOdds"] < SAFE_BET, _lost)),
-    _title("Langweiler", "😴", "Die meisten Spiele, die so ausgingen, wie die Wettquoten es versprachen",
+    _title("Langweiler", "snail", "Die meisten Spiele, die so ausgingen, wie die Wettquoten es versprachen",
            _share(lambda v: builder.role(v).notna(),
                   lambda v: ((builder.role(v) == "Favorit") & _won(v)) | ((builder.role(v) == "Außenseiter") & _lost(v)))),
-    _title("Comeback-König", "🔥", "Die meisten Siege nach einem Rückstand zur Pause",
+    _title("Comeback-König", "flame", "Die meisten Siege nach einem Rückstand zur Pause",
            _share(_half_time("Rückstand"), _won)),
-    _title("Umfaller", "🎳", "Die meisten Niederlagen nach einer Führung zur Pause",
+    _title("Umfaller", "trending-down", "Die meisten Niederlagen nach einer Führung zur Pause",
            _share(_half_time("Führung"), _lost)),
-    _title("Spätzünder", "⏰", "Der größte Anteil der eigenen Tore nach der Pause",
+    _title("Spätzünder", "alarm-clock", "Der größte Anteil der eigenen Tore nach der Pause",
            Rate(lambda v: (v["GoalsFor"] - v["HalfTimeFor"]).where(v["GoalsFor"] > 0), lambda v: v["GoalsFor"], percent=True)),
-    _title("Zweite-Halbzeit-Mannschaft", "🔋", "Die meisten Punkte, die nach der Pause dazugewonnen wurden, gemessen am Halbzeitstand",
+    _title("Zweite-Halbzeit-Mannschaft", "battery-charging", "Die meisten Punkte, die nach der Pause dazugewonnen wurden, gemessen am Halbzeitstand",
            Rate(lambda v: v["Points"] - builder.half_time_state(v).map(HALF_TIME_POINTS))),
-    _title("Remis-König", "🤝", "Die meisten Unentschieden", _share(_all, lambda v: v["Result"] == "D")),
-    _title("Beton", "🧱", "Die meisten Spiele, die 0:0 ausgingen",
+    _title("Remis-König", "handshake", "Die meisten Unentschieden", _share(_all, lambda v: v["Result"] == "D")),
+    _title("Beton", "brick-wall", "Die meisten Spiele, die 0:0 ausgingen",
            _share(_all, lambda v: (v["GoalsFor"] == 0) & (v["GoalsAgainst"] == 0))),
-    _title("Minimalist", "☝️", "Die meisten 1:0-Siege",
+    _title("Minimalist", "feather", "Die meisten 1:0-Siege",
            _share(_all, lambda v: (v["GoalsFor"] == 1) & (v["GoalsAgainst"] == 0))),
-    _title("Spektakel", "🎆", f"Die meisten Spiele mit {SPECTACLE} oder mehr Toren",
+    _title("Spektakel", "sparkles", f"Die meisten Spiele mit {SPECTACLE} oder mehr Toren",
            _share(_all, lambda v: v["GoalsFor"] + v["GoalsAgainst"] >= SPECTACLE)),
-    _title("Schützenfestgeber", "🎪", f"Die meisten Niederlagen mit {HEAVY} oder mehr Toren Unterschied",
+    _title("Schützenfestgeber", "tent", f"Die meisten Niederlagen mit {HEAVY} oder mehr Toren Unterschied",
            _share(_all, lambda v: _margin(v) <= -HEAVY)),
-    _title("Knapp daneben", "📏", "Die meisten Niederlagen mit einem Tor Unterschied",
+    _title("Knapp daneben", "ruler", "Die meisten Niederlagen mit einem Tor Unterschied",
            _share(_all, lambda v: _margin(v) == -1)),
-    _title("Effizienzwunder", "🎯", "Die meisten Siege in Spielen mit weniger Schüssen als der Gegner",
+    _title("Effizienzwunder", "crosshair", "Die meisten Siege in Spielen mit weniger Schüssen als der Gegner",
            _share(lambda v: v["Shots"] < v["ShotsAgainst"], _won)),
-    _title("Chancentod", "💀", "Die meisten Spiele ohne Sieg trotz mehr Schüssen aufs Tor als der Gegner",
+    _title("Chancentod", "skull", "Die meisten Spiele ohne Sieg trotz mehr Schüssen aufs Tor als der Gegner",
            _share(lambda v: v["ShotsOnTarget"] > v["ShotsOnTargetAgainst"], lambda v: ~_won(v))),
-    _title("Eckenkönig ohne Ertrag", "🚩", "Die meisten Ecken in Spielen ohne eigenes Tor",
+    _title("Eckenkönig ohne Ertrag", "flag", "Die meisten Ecken in Spielen ohne eigenes Tor",
            Rate(lambda v: v["Corners"].where(v["GoalsFor"] == 0))),
-    _title("Treter", "🥾", "Die meisten Gelben Karten pro Spiel", Rate(lambda v: v["YellowCards"])),
-    _title("Rote Laterne der Fairness", "🟥", "Die meisten Roten Karten pro Spiel", Rate(lambda v: v["RedCards"])),
-    _title("Unterzahl-Helden", "🦸", "Die meisten Punkte in Spielen mit eigener Roter Karte",
+    _title("Treter", "footprints", "Die meisten Gelben Karten pro Spiel", Rate(lambda v: v["YellowCards"])),
+    _title("Rote Laterne der Fairness", "lamp", "Die meisten Roten Karten pro Spiel", Rate(lambda v: v["RedCards"])),
+    _title("Unterzahl-Helden", "shield", "Die meisten Punkte in Spielen mit eigener Roter Karte",
            _points(lambda v: v["RedCards"] > 0)),
-    _title("Heimmacht", "🏰", "Der größte Unterschied zwischen den Punkten zu Hause und auswärts",
+    _title("Heimmacht", "castle", "Der größte Unterschied zwischen den Punkten zu Hause und auswärts",
            _points(lambda v: v["IsHome"]), (-1.0, _points(lambda v: ~v["IsHome"]))),
-    _title("Herbstmeister-Fluch", "🍂", "Die meisten Punkte in der Hinrunde bei den wenigsten in der Rückrunde",
+    _title("Herbstmeister-Fluch", "leaf", "Die meisten Punkte in der Hinrunde bei den wenigsten in der Rückrunde",
            _points(lambda v: v["FirstHalf"]), (-1.0, _points(lambda v: ~v["FirstHalf"]))),
-    _title("Frühlingserwachen", "🌷", "Die meisten Punkte in der Rückrunde bei den wenigsten in der Hinrunde",
+    _title("Frühlingserwachen", "flower", "Die meisten Punkte in der Rückrunde bei den wenigsten in der Hinrunde",
            _points(lambda v: ~v["FirstHalf"]), (-1.0, _points(lambda v: v["FirstHalf"]))),
-    _title("Achterbahn", "🎢", "Die meisten Wechsel zwischen Sieg und Niederlage von einem Spiel zum nächsten",
+    _title("Achterbahn", "activity", "Die meisten Wechsel zwischen Sieg und Niederlage von einem Spiel zum nächsten",
            _share(lambda v: v["Previous"].notna(),
                   lambda v: ((v["Previous"] == "w") & _lost(v)) | ((v["Previous"] == "l") & _won(v)))),
 ]
 
 
 BY_NAME = {title.name: title for title in TITLES}
+ICONS = Path(__file__).parent / "icons"  # from Lucide (lucide.dev), ISC license in icons/LICENSE
+
+
+@functools.cache
+def icon(name: str) -> str:
+    """The SVG of a Lucide icon; its lines are drawn in currentColor."""
+    return (ICONS / f"{name}.svg").read_text(encoding="utf-8").strip()
+
+
+@functools.cache
+def icon_url(name: str) -> str:
+    """The icon as a data URL, e.g. for a CSS mask: HTML shown by Streamlit drops inline SVG."""
+    return "data:image/svg+xml;base64," + base64.b64encode(icon(name).encode()).decode()
 
 
 def texts():

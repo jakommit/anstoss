@@ -157,9 +157,9 @@ reports/figures/   exported charts (club charts carry the team name in the file 
 - **Titles** (`titles.py`) follow the ranking of the questions: a rate per match over all seasons of the league, at
   least `MIN_MATCHES` matches that count, and whoever is first holds the title. Among equal values the club where the
   thing happened more often comes first; only clubs equal in both share a place. A value
-  of 0 is no title. Titles that weigh two things (e.g. Robin Hood) add or subtract the two rates. Each title has an
-  emoji as its icon, not shown at the moment. The club view shows after the form curve every title in which the club
-  is among the first three, as a tile in the colour of its medal (gold first), up to three side by side and more as a
+  of 0 is no title. Titles that weigh two things (e.g. Robin Hood) add or subtract the two rates. Each title has its own
+  icon from Lucide (`src/anstoss/icons/`, ISC license); Streamlit drops inline SVG, so the page draws them as CSS masks. The club view shows after the form curve every title in which the club
+  is among the first three, as a tile with its icon and border in gold, silver or bronze (gold first), up to three side by side and more as a
   slide show. Its settings choose the
   seasons and the minimum, as in the league tab "Titel", which shows the first three of every title on a podium, for a chosen period and minimum.
 - **Opponents link to their duel:** cards and table rows of a club's opponents are plain links (`duel_link`) to the

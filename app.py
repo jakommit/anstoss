@@ -173,19 +173,17 @@ img[src$="#invert"] { filter: invert(1); }
 .title-carousel .podium, .club-titles[style*="--tiles:3"] .podium { gap: 6px; }
 .title-carousel .podium .club, .club-titles[style*="--tiles:3"] .podium .club { font-size: .8rem; }
 /* The club alone on its step, in the middle */
-/* A title of the club: the whole tile in the colour of its medal */
-.medal-tile { align-items: center; gap: 14px; padding-bottom: 28px !important; text-align: center;
-  border-color: color-mix(in srgb, var(--medal) 55%, var(--card)) !important;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--medal) 22%, var(--card)), var(--card) 70%) !important; }
+/* A title of the club: its icon and a quiet border in gold, silver or bronze for places 1 to 3 */
+.medal-tile { align-items: center; gap: 16px; padding-bottom: 28px !important; text-align: center;
+  border-color: color-mix(in srgb, var(--medal) 55%, var(--grid)) !important; }
 .medal-tile.rank1 { --medal: #d4af37; }
 .medal-tile.rank2 { --medal: #a8a9ad; }
 .medal-tile.rank3 { --medal: #cd7f32; }
-.medal-tile .medal { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--medal) 45%, #fff), var(--medal) 70%);
-  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--medal) 70%, #000 0%), 0 2px 6px rgba(0, 0, 0, .15);
-  color: color-mix(in srgb, var(--medal) 35%, #000); font: 600 1.9rem/1 Barlow Condensed, sans-serif; }
-.medal-tile .medal-name { font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-  color: color-mix(in srgb, var(--medal) 60%, var(--text)); }
+.medal-tile .icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
+  background: color-mix(in srgb, var(--medal) 22%, var(--card)); color: color-mix(in srgb, var(--medal) 75%, var(--text)); }
+/* The icon is a mask filled with the colour, so that it follows the medal and the theme */
+.medal-tile .icon i { width: 28px; height: 28px; background: currentColor;
+  -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; }
 .medal-tile .result { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .medal-tile .result b { font: 600 2rem/1 Barlow Condensed, sans-serif; }
 .medal-tile .result small { font-size: .8rem; color: var(--text-secondary); }
@@ -645,19 +643,17 @@ def club_titles(league, team_view, tables, team, seasons):
                          for label, arrow in ((tr("Zurück"), "‹"), (tr("Weiter"), "›")))
         st.html(f'<div class="title-carousel"><div class="track">{tiles}</div><div class="arrows">{arrows}</div></div>'
                 f"<script>{CAROUSEL_JS}</script>", unsafe_allow_javascript=True)
-    st.caption(tr("Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.",
+    st.caption(tr("Gold, Silber und Bronze stehen für Platz 1 bis 3 unter allen Vereinen der Liga in {period}, "
+                  "bei mindestens {matches} Spielen, die zählen.",
                   period=span, matches=minimum))
 
 
-MEDALS = {1: "Gold", 2: "Silber", 3: "Bronze"}
-
-
 def club_title_tile(league, title, row):
-    """A tile in the colour of the medal the club won in a title: medal with the place, name, description and value."""
+    """A tile for a title in which the club is among the first three: its icon in gold, silver or bronze, then name,
+    description and value."""
     rank = int(row.Rank)
-    return (f'<div class="title-tile medal-tile rank{rank}" style="{CARD}">'
-            f'<div class="medal" aria-hidden="true">{rank}</div>'
-            f'<div class="medal-name">{escape(tr(MEDALS[rank]))} · {escape(tr("Platz {place}", place=place(rank)))}</div>'
+    return (f'<div class="title-tile medal-tile rank{rank}" style="{CARD}" title="{escape(tr("Platz {place}", place=place(rank)))}">'
+            f'<div class="icon" aria-hidden="true"><i style="--glyph:url({titles.icon_url(title.icon)})"></i></div>'
             f'<div class="head"><div class="name">{escape(tr(title.name))}</div>'
             f'<div class="note">{escape(tr(title.description))}</div></div>'
             f'<div class="result"><b>{escape(title_value(title, row.Parts))}</b>'

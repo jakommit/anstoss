@@ -640,6 +640,9 @@
   "Zurück": "Back",
   "Weiter": "Next",
   "Keine Titel in {period}.": "No titles in {period}.",
-  "Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1st among all clubs of the league in {period}, with at least {matches} matches that count.",
-  "Einstellungen": "Settings"
+  "Einstellungen": "Settings",
+  "Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.": "1st to 3rd among all clubs of the league in {period}, with at least {matches} matches that count.",
+  "Gold": "Gold",
+  "Silber": "Silver",
+  "Bronze": "Bronze"
 }

@@ -173,8 +173,22 @@ img[src$="#invert"] { filter: invert(1); }
 .title-carousel .podium, .club-titles[style*="--tiles:3"] .podium { gap: 6px; }
 .title-carousel .podium .club, .club-titles[style*="--tiles:3"] .podium .club { font-size: .8rem; }
 /* The club alone on its step, in the middle */
-.podium.single { grid-template-columns: minmax(0, 220px); justify-content: center; }
-.podium.single .club { display: none; }  /* the page is the club's own */
+/* A title of the club: the whole tile in the colour of its medal */
+.medal-tile { align-items: center; gap: 14px; padding-bottom: 28px !important; text-align: center;
+  border-color: color-mix(in srgb, var(--medal) 55%, var(--card)) !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--medal) 22%, var(--card)), var(--card) 70%) !important; }
+.medal-tile.rank1 { --medal: #d4af37; }
+.medal-tile.rank2 { --medal: #a8a9ad; }
+.medal-tile.rank3 { --medal: #cd7f32; }
+.medal-tile .medal { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--medal) 45%, #fff), var(--medal) 70%);
+  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--medal) 70%, #000 0%), 0 2px 6px rgba(0, 0, 0, .15);
+  color: color-mix(in srgb, var(--medal) 35%, #000); font: 600 1.9rem/1 Barlow Condensed, sans-serif; }
+.medal-tile .medal-name { font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--medal) 60%, var(--text)); }
+.medal-tile .result { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.medal-tile .result b { font: 600 2rem/1 Barlow Condensed, sans-serif; }
+.medal-tile .result small { font-size: .8rem; color: var(--text-secondary); }
 .title-carousel .arrows { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
 .title-carousel button { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--control);
   color: var(--text); font-size: 1.6rem; line-height: 1; cursor: pointer; }
@@ -208,7 +222,7 @@ img[src$="#invert"] { filter: invert(1); }
 .podium .rank1 .step { height: 64px; font-size: 1.5rem; }
 .podium .rank2 .step { height: 44px; }
 .podium .rank3 .step { height: 30px; }
-.podium :is(a, .single div).place .step { background: color-mix(in srgb, var(--medal) 35%, var(--card));
+.podium a.place .step { background: color-mix(in srgb, var(--medal) 35%, var(--card));
   color: color-mix(in srgb, var(--medal) 55%, var(--text)); transition: background .12s; }
 /* On hover the place lights up in its medal colour instead of the grey of other links */
 @media (hover: hover) {
@@ -441,11 +455,11 @@ def load_title_view(code, team_view, tables, version):
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
-def load_title_holders(code, team_view, tables, first, last, min_matches, version):
-    """The clubs in first place of every title in the seasons from `first` to `last` (start years)."""
+def load_title_medals(code, team_view, tables, first, last, min_matches, version):
+    """The clubs in the first three places of every title in the seasons from `first` to `last` (start years)."""
     view = load_title_view(code, team_view, tables, version)
     found = titles.rankings(view[view["SeasonStart"].between(first, last)], min_matches)
-    return {name: ranking[ranking["Rank"] == 1] for name, ranking in found.items()}
+    return {name: ranking[ranking["Rank"] <= 3] for name, ranking in found.items()}
 
 
 @st.cache_data(ttl="6h", show_spinner=False)
@@ -602,7 +616,10 @@ for (const carousel of document.querySelectorAll(".title-carousel:not([data-read
 
 
 def club_titles(league, team_view, tables, team, seasons):
-    """The titles the club holds in the chosen seasons, as tiles: up to three side by side, more as a slide show."""
+    """The titles in which the club is among the first three in the chosen seasons, gold first.
+
+    Up to three tiles side by side, more as a slide show.
+    """
     with st.container(key="section_titles", horizontal=True, vertical_alignment="center"):
         st.subheader(tr("Titel"))
         with st.popover(tr("Einstellungen"), icon=":material/tune:", type="tertiary", width="content"):
@@ -612,9 +629,10 @@ def club_titles(league, team_view, tables, team, seasons):
                                    key="club_title_min", format_func=matches_count, filter_mode=None,
                                    bind="query-params", persist_state="session", width=360)
     first, last = (int(season[:4]) for season in period)
-    held = [(titles.BY_NAME[name], holders[holders["Team"] == team].iloc[0])
-            for name, holders in load_title_holders(league.code, team_view, tables, first, last, minimum, VERSION).items()
-            if (holders["Team"] == team).any()]
+    held = [(titles.BY_NAME[name], places[places["Team"] == team].iloc[0])
+            for name, places in load_title_medals(league.code, team_view, tables, first, last, minimum, VERSION).items()
+            if (places["Team"] == team).any()]
+    held.sort(key=lambda entry: entry[1].Rank)  # stable, so titles with the same medal keep their order
     span = period[0] if period[0] == period[-1] else tr("{start} bis {end}", start=period[0], end=period[-1])
     if not held:
         st.caption(tr("Keine Titel in {period}.", period=span))
@@ -627,16 +645,23 @@ def club_titles(league, team_view, tables, team, seasons):
                          for label, arrow in ((tr("Zurück"), "‹"), (tr("Weiter"), "›")))
         st.html(f'<div class="title-carousel"><div class="track">{tiles}</div><div class="arrows">{arrows}</div></div>'
                 f"<script>{CAROUSEL_JS}</script>", unsafe_allow_javascript=True)
-    st.caption(tr("Platz 1 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.",
+    st.caption(tr("Platz 1 bis 3 unter allen Vereinen der Liga in {period}, bei mindestens {matches} Spielen, die zählen.",
                   period=span, matches=minimum))
 
 
+MEDALS = {1: "Gold", 2: "Silber", 3: "Bronze"}
+
+
 def club_title_tile(league, title, row):
-    """A tile with a title the club holds: name, description and the club alone on its step."""
-    place_html = podium_place(league, title, row, "first", link=False)
-    return (f'<div class="title-tile" style="{CARD}"><div class="head"><div class="name">{escape(tr(title.name))}</div>'
+    """A tile in the colour of the medal the club won in a title: medal with the place, name, description and value."""
+    rank = int(row.Rank)
+    return (f'<div class="title-tile medal-tile rank{rank}" style="{CARD}">'
+            f'<div class="medal" aria-hidden="true">{rank}</div>'
+            f'<div class="medal-name">{escape(tr(MEDALS[rank]))} · {escape(tr("Platz {place}", place=place(rank)))}</div>'
+            f'<div class="head"><div class="name">{escape(tr(title.name))}</div>'
             f'<div class="note">{escape(tr(title.description))}</div></div>'
-            f'<div class="podium single">{place_html}</div></div>')
+            f'<div class="result"><b>{escape(title_value(title, row.Parts))}</b>'
+            f'<small>{escape(matches_count(int(row.Matches)))}</small></div></div>')
 
 
 def fixture_header(team, opponent):
